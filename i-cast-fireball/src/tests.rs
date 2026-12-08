@@ -4,7 +4,7 @@ use crate::{
     combat::{Attack, Muffin, spawn_attack},
     enemies::{Enemy, EnemyKind, spawn_enemy},
     player::{Vitals, Wizard},
-    scene::{Floor, Overlay, Scene, SceneClock},
+    scene::{Floor, Overlay, Scene, SceneClock, SpeedrunTimer},
 };
 use bevy::{
     input::{
@@ -12,7 +12,7 @@ use bevy::{
         keyboard::{Key, KeyboardInput, NativeKey},
     },
     state::app::StatesPlugin,
-    time::TimeUpdateStrategy,
+    time::{Real, TimeUpdateStrategy},
 };
 
 fn ticks(app: &mut App, count: usize) {
@@ -317,6 +317,28 @@ fn movement_cast_pickup_and_jump_use_the_fixed_physics_world() {
 }
 
 #[test]
+fn first_floor_clear_advances_once_when_two_fixed_ticks_run_in_one_frame() {
+    let mut app = enter_floor(Floor::First);
+    let world = app.world_mut();
+    let enemies: Vec<_> = world
+        .query_filtered::<Entity, With<Enemy>>()
+        .iter(world)
+        .collect();
+    for enemy in enemies {
+        world.despawn(enemy);
+    }
+
+    // The first tick starts the timer. After 119 more, it expires on the next tick.
+    ticks(&mut app, 120);
+    assert_eq!(*app.world().resource::<Floor>(), Floor::First);
+
+    app.insert_resource(TimeUpdateStrategy::FixedTimesteps(2));
+    ticks(&mut app, 2);
+    assert_eq!(scene(&app), Scene::Intermission);
+    assert_eq!(*app.world().resource::<Floor>(), Floor::Second);
+}
+
+#[test]
 fn both_floors_gallery_and_knights_last_stand() {
     let mut app = enter_floor(Floor::First);
     for (count, next_floor) in [(9, Floor::Second), (11, Floor::Gallery)] {
@@ -407,6 +429,57 @@ fn death_and_revive_restart_the_campaign() {
     assert_eq!(scene(&app), Scene::Playing);
     assert_eq!(*app.world().resource::<Floor>(), Floor::First);
     assert_eq!(app.world().resource::<Vitals>().health, 5.0);
+}
+
+#[test]
+fn speedrun_timer_runs_from_the_intro_to_the_start_of_the_finale() {
+    use std::time::Duration;
+
+    let mut app = game_app();
+    app.finish();
+    app.cleanup();
+    ticks(&mut app, 2);
+    let now = |app: &App| app.world().resource::<Time<Real>>().elapsed();
+    let elapsed = |app: &App| app.world().resource::<SpeedrunTimer>().elapsed(now(app));
+
+    assert_eq!(elapsed(&app), None);
+    enter(&mut app);
+    assert_eq!(scene(&app), Scene::Intro);
+    assert_eq!(elapsed(&app), Some(Duration::ZERO));
+    let started_at = now(&app);
+
+    key(&mut app, KeyCode::Escape, ButtonState::Pressed);
+    key(&mut app, KeyCode::Escape, ButtonState::Released);
+    assert_eq!(
+        *app.world().resource::<State<Overlay>>().get(),
+        Overlay::Pause
+    );
+    let paused_at = app.world().resource::<SceneClock>().0;
+    ticks(&mut app, 30);
+    assert_eq!(app.world().resource::<SceneClock>().0, paused_at);
+    assert_eq!(elapsed(&app), Some(now(&app) - started_at));
+    key(&mut app, KeyCode::Escape, ButtonState::Pressed);
+    key(&mut app, KeyCode::Escape, ButtonState::Released);
+    enter(&mut app);
+    assert_eq!(scene(&app), Scene::Intermission);
+
+    app.world_mut()
+        .resource_mut::<NextState<Scene>>()
+        .set(Scene::Finale);
+    app.update();
+    assert_eq!(scene(&app), Scene::Finale);
+    let final_time = Some(now(&app) - started_at);
+    assert_eq!(elapsed(&app), final_time);
+    ticks(&mut app, 60);
+    assert_eq!(elapsed(&app), final_time);
+
+    app.world_mut()
+        .resource_mut::<NextState<Scene>>()
+        .set(Scene::Title);
+    app.update();
+    assert_eq!(elapsed(&app), final_time);
+    enter(&mut app);
+    assert_eq!(elapsed(&app), Some(Duration::ZERO));
 }
 
 #[test]

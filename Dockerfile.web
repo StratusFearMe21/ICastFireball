@@ -4,6 +4,7 @@ RUN apk add --no-cache binaryen brotli gzip openssl
 
 WORKDIR /public
 COPY dist/web/ ./
+COPY sws.toml /sws.toml
 
 # Trunk puts the original WASM's SHA-384 in the preload link.
 # Refresh it before compressing the page and the optimized module.
@@ -37,6 +38,20 @@ RUN find . -type f \( \
         -name '*.mid' \
     \) -exec sh -ec 'for file do gzip -k -9 "$file"; brotli -k -q 11 "$file"; done' sh {} +
 
+# Use exact Trunk bundle URLs so missing bundles never receive immutable caching.
+RUN set -eu; \
+    for file in i-cast-fireball-*.js i-cast-fireball-*_bg.wasm; do \
+        [ -f "$file" ] || continue; \
+        hash=${file#i-cast-fireball-}; \
+        case "$file" in \
+            *.js) hash=${hash%.js} ;; \
+            *_bg.wasm) hash=${hash%_bg.wasm} ;; \
+        esac; \
+        case "$hash" in *[!0123456789abcdef]*) continue ;; esac; \
+        [ "${#hash}" -eq 16 ] || continue; \
+        printf '\n[[advanced.headers]]\nsource = "/theog/%s"\nheaders.Cache-Control = "public, max-age=31536000, immutable"\n' "$file"; \
+    done >> /sws.toml
+
 FROM ghcr.io/static-web-server/static-web-server:2.44.3-alpine
 
 ENV SERVER_PORT=8080 \
@@ -44,5 +59,5 @@ ENV SERVER_PORT=8080 \
     SERVER_CONFIG_FILE=/home/sws/sws.toml \
     SERVER_COMPRESSION_STATIC=true
 
-COPY sws.toml /home/sws/sws.toml
+COPY --from=compress /sws.toml /home/sws/sws.toml
 COPY --from=compress --chown=sws:sws /public/ /home/sws/public/theog/

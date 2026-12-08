@@ -44,6 +44,8 @@ spec:
               value: /home/sws/public
             - name: SERVER_COMPRESSION_STATIC
               value: "true"
+            - name: SERVER_CACHE_CONTROL_HEADERS
+              value: "false"
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:

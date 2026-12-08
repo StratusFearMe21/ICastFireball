@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use crate::{audio::Cue, enemies::Enemy, level, player::Vitals};
 use bevy::{
     ecs::message::signal_message_update_system,
@@ -6,6 +8,7 @@ use bevy::{
         keyboard::{Key, KeyboardInput},
     },
     prelude::*,
+    time::Real,
 };
 
 pub const CREDITS_START: f32 = 21.55;
@@ -68,6 +71,28 @@ impl Floor {
 #[derive(Resource, Default)]
 pub struct SceneClock(pub f32);
 
+#[derive(Resource, Default)]
+pub(super) enum SpeedrunTimer {
+    #[default]
+    Idle,
+    Running {
+        started_at: Duration,
+    },
+    Finished {
+        elapsed: Duration,
+    },
+}
+
+impl SpeedrunTimer {
+    pub fn elapsed(&self, now: Duration) -> Option<Duration> {
+        match *self {
+            Self::Idle => None,
+            Self::Running { started_at } => Some(now - started_at),
+            Self::Finished { elapsed } => Some(elapsed),
+        }
+    }
+}
+
 #[derive(Resource)]
 struct FloorClear(Timer);
 
@@ -80,13 +105,37 @@ impl Plugin for ScenePlugin {
             .init_resource::<Floor>()
             .init_resource::<Vitals>()
             .init_resource::<SceneClock>()
+            .init_resource::<SpeedrunTimer>()
             .add_systems(OnEnter(Scene::Playing), level::spawn_floor)
             .add_systems(OnExit(Scene::Playing), reset_floor_timer)
             .add_systems(
                 OnEnter(Scene::Title),
-                |mut floor: ResMut<Floor>, mut vitals: ResMut<Vitals>| {
+                |mut floor: ResMut<Floor>,
+                 mut vitals: ResMut<Vitals>,
+                 mut speedrun: ResMut<SpeedrunTimer>| {
                     *floor = Floor::First;
                     *vitals = Vitals::default();
+                    if matches!(*speedrun, SpeedrunTimer::Running { .. }) {
+                        *speedrun = SpeedrunTimer::Idle;
+                    }
+                },
+            )
+            .add_systems(
+                OnEnter(Scene::Intro),
+                |time: Res<Time<Real>>, mut speedrun: ResMut<SpeedrunTimer>| {
+                    *speedrun = SpeedrunTimer::Running {
+                        started_at: time.elapsed(),
+                    };
+                },
+            )
+            .add_systems(
+                OnEnter(Scene::Finale),
+                |time: Res<Time<Real>>, mut speedrun: ResMut<SpeedrunTimer>| {
+                    if let SpeedrunTimer::Running { started_at } = *speedrun {
+                        *speedrun = SpeedrunTimer::Finished {
+                            elapsed: time.elapsed() - started_at,
+                        };
+                    }
                 },
             )
             .add_systems(OnEnter(Scene::Reviving), revive)
@@ -232,7 +281,8 @@ fn floor_clear(
         return;
     }
     if let Some(mut clear) = clear {
-        if clear.0.tick(time.delta()).is_finished() {
+        // More fixed ticks can run before Bevy applies the scene transition.
+        if clear.0.tick(time.delta()).just_finished() {
             *floor = if *floor == Floor::First {
                 Floor::Second
             } else {

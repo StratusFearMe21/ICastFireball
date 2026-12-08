@@ -15,6 +15,9 @@ const PREVIEW_PIXELS: usize = 192;
 const PREVIEW_FPS: u64 = 45;
 const FRAMES_PER_TURN: u64 = 8 * PREVIEW_FPS;
 const ENTRANCE_SECONDS: f64 = 1.5;
+const SECONDS_TO_APEX: f64 = 0.15;
+const REBOUND_SECONDS: f64 = 0.16;
+const MAX_BOUNCE_HEIGHT: f64 = 1.2;
 
 #[derive(Resource)]
 pub(super) struct MuffinHandle(pub Handle<MuffinModel>);
@@ -274,7 +277,7 @@ fn rasterize(
 pub(super) struct MuffinPreview {
     texture: Option<(egui::Context, egui::TextureHandle, u64)>,
     title: Option<PreviewTitle>,
-    bounce_started: Option<f64>,
+    bounce: Option<Bounce>,
     opened_at: f64,
 }
 
@@ -294,7 +297,7 @@ impl MuffinPreview {
         // BackOut briefly dips below zero. Start at a small positive scale to keep that motion.
         let zoom = egui::lerp(0.12..=1.0, BackOutCurve.sample_clamped(progress));
         let hop = size * 0.17;
-        let slot_size = egui::vec2(size, size + hop);
+        let slot_size = egui::vec2(size, size + hop * MAX_BOUNCE_HEIGHT as f32);
         let (slot, _) = ui.allocate_exact_size(slot_size, egui::Sense::hover());
         let (title, response) =
             ui.allocate_exact_size(egui::vec2(200.0, 41.0), egui::Sense::hover());
@@ -303,13 +306,16 @@ impl MuffinPreview {
         let zoom_position = |position: egui::Pos2| pivot + (position - pivot) * zoom;
 
         if let Some(model) = model {
-            let elapsed = self
-                .bounce_started
-                .map_or(f32::INFINITY, |start| (time - start) as f32);
-            let rect = egui::Rect::from_center_size(
-                zoom_position(slot.center() + egui::vec2(0.0, hop * (0.5 - bounce(elapsed)))),
-                egui::Vec2::splat(size * zoom),
+            let height = self
+                .bounce
+                .as_ref()
+                .map_or(0.0, |bounce| bounce.height(time));
+            let center = egui::pos2(
+                slot.center().x,
+                slot.bottom() - size * 0.5 - hop * height as f32,
             );
+            let rect =
+                egui::Rect::from_center_size(zoom_position(center), egui::Vec2::splat(size * zoom));
             let click = ui.interact(rect, ui.id().with("bounce_muffin"), egui::Sense::click());
             click.widget_info(|| {
                 egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "Bounce muffin")
@@ -318,7 +324,7 @@ impl MuffinPreview {
                 .on_hover_cursor(egui::CursorIcon::PointingHand)
                 .clicked()
             {
-                self.bounce_started = Some(time);
+                self.bounce = Some(Bounce::from_height(time, height));
             }
             ui.painter().image(
                 self.texture(ui.ctx(), model, time),
@@ -365,20 +371,59 @@ impl MuffinPreview {
     }
 }
 
-fn bounce(elapsed: f32) -> f32 {
-    let arc = |t: f32| 4.0 * t * (1.0 - t);
-    if elapsed < 0.30 {
-        arc(elapsed / 0.30)
-    } else if elapsed < 0.46 {
-        0.18 * arc((elapsed - 0.30) / 0.16)
-    } else {
-        0.0
+struct Bounce {
+    apex_at: f64,
+    apex_height: f64,
+}
+
+impl Bounce {
+    fn from_height(time: f64, height: f64) -> Self {
+        let rise = (MAX_BOUNCE_HEIGHT - height).clamp(0.0, 1.0);
+        Self {
+            // With constant gravity, the time to the apex scales with the square root of the rise.
+            apex_at: time + SECONDS_TO_APEX * rise.sqrt(),
+            apex_height: height + rise,
+        }
+    }
+
+    fn height(&self, time: f64) -> f64 {
+        let since_apex = (time - self.apex_at) / SECONDS_TO_APEX;
+        let landing = self.apex_height.sqrt();
+        if since_apex < landing {
+            return (self.apex_height - since_apex * since_apex).max(0.0);
+        }
+        let rebound = ((since_apex - landing) * SECONDS_TO_APEX / REBOUND_SECONDS).min(1.0);
+        0.18 * 4.0 * rebound * (1.0 - rebound)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn clicking_during_a_bounce_lifts_from_the_current_height() {
+        let bounce = Bounce::from_height(0.0, 0.0);
+        for time in [0.08, 0.22, 0.38] {
+            let height = bounce.height(time);
+            assert!(height > 0.0);
+
+            let next = Bounce::from_height(time, height);
+            assert!((next.height(time) - height).abs() < 1e-9);
+            assert!(next.height(time + 0.02) > height);
+            assert_eq!(next.height(time + 0.5), 0.0);
+        }
+    }
+
+    #[test]
+    fn repeated_clicks_keep_the_bounce_in_the_preview_slot() {
+        let mut bounce = Bounce::from_height(0.0, 0.0);
+        for tick in 1..30 {
+            let time = f64::from(tick) * 0.02;
+            bounce = Bounce::from_height(time, bounce.height(time));
+            assert!(bounce.height(bounce.apex_at) <= MAX_BOUNCE_HEIGHT);
+        }
+    }
 
     #[test]
     fn supplied_muffin_renders_from_more_than_one_angle() {

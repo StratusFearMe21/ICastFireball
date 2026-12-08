@@ -5,6 +5,7 @@ use std::{mem, sync::Arc};
 use bevy::{
     camera::{ComputedCameraValues, RenderTargetInfo},
     prelude::*,
+    time::Real,
     window::PrimaryWindow,
 };
 use bevy_egui::{
@@ -19,7 +20,7 @@ use egui_glow::Painter;
 use muffin::{MuffinHandle, MuffinLoader, MuffinModel, MuffinPreview};
 
 use crate::{
-    scene::{Overlay, Scene},
+    scene::{Overlay, Scene, SpeedrunTimer},
     terminal::{RenderSettings, Resolution},
 };
 
@@ -42,6 +43,7 @@ impl Plugin for TerminalEguiPlugin {
                 pause_menu.run_if(in_state(Overlay::Pause)),
                 tutorial_window,
                 enhancements_window.run_if(in_state(Overlay::Enhancements)),
+                draw_speedrun_timer,
             ),
         )
         .add_systems(
@@ -215,6 +217,7 @@ fn enhancements_window(
         .open(&mut open)
         .show(ctx, |ui| {
             ui.checkbox(&mut settings.better_characters, "Better Characters");
+            ui.checkbox(&mut settings.speedrun_timer, "Speedrun Timer");
             ui.label("Resolution");
             ui.horizontal_wrapped(|ui| {
                 for (resolution, label) in Resolution::OPTIONS {
@@ -229,6 +232,40 @@ fn enhancements_window(
     if !open || back.is_some_and(|response| response.inner == Some(true)) {
         overlay.set(Overlay::Pause);
     }
+    Ok(())
+}
+
+fn draw_speedrun_timer(
+    mut contexts: EguiContexts,
+    settings: Res<RenderSettings>,
+    speedrun: Res<SpeedrunTimer>,
+    time: Res<Time<Real>>,
+) -> Result {
+    if !settings.speedrun_timer {
+        return Ok(());
+    }
+    let Some(elapsed) = speedrun.elapsed(time.elapsed()) else {
+        return Ok(());
+    };
+    let seconds = elapsed.as_secs();
+    let text = format!(
+        "{:02}:{:02}:{:02}.{:03}",
+        seconds / 3600,
+        seconds / 60 % 60,
+        seconds % 60,
+        elapsed.subsec_millis(),
+    );
+    let ctx = contexts.ctx_mut()?;
+    let painter = ctx.layer_painter(egui::LayerId::background());
+    let galley = painter.layout_no_wrap(text, egui::FontId::monospace(16.0), egui::Color32::WHITE);
+    let anchor = ctx.content_rect().right_top() + egui::vec2(-20.0, 16.0);
+    let rect = egui::Align2::RIGHT_TOP.anchor_size(anchor, galley.size());
+    painter.rect_filled(
+        rect.expand2(egui::vec2(8.0, 4.0)),
+        4.0,
+        egui::Color32::from_black_alpha(216),
+    );
+    painter.galley(rect.min, galley, egui::Color32::WHITE);
     Ok(())
 }
 

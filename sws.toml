@@ -1,5 +1,2 @@
-[advanced]
-
-[[advanced.headers]]
-source = "**/*.{js,wasm}"
-headers = { Cache-Control = "public, max-age=31536000, immutable" }
+[general]
+cache-control-headers = false

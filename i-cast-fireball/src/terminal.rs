@@ -34,6 +34,7 @@ const YELLOW: Color = Color::Rgb(193, 156, 0);
 #[derive(Resource, Default)]
 pub(super) struct RenderSettings {
     pub better_characters: bool,
+    pub speedrun_timer: bool,
     pub resolution: Resolution,
 }
 
