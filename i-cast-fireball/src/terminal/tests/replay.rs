@@ -57,7 +57,6 @@ fn frame(
     art: Art,
     objects: Objects,
     scene: Res<State<Scene>>,
-    tutorial: Res<State<Tutorial>>,
     floor: Res<Floor>,
     time: Res<SceneClock>,
 ) -> u64 {
@@ -68,7 +67,7 @@ fn frame(
         *scene.get(),
         *floor,
         time.0,
-        *tutorial.get(),
+        &RenderSettings::default(),
     );
     signature(&renderer.screen)
 }

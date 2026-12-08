@@ -1,25 +1,26 @@
 use bevy::prelude::*;
-use ratatui::{
-    buffer::Buffer,
-    layout::Rect,
-    style::Color,
-    widgets::{Block, BorderType, Widget},
-};
+use ratatui::{buffer::Buffer, style::Color};
 
-use super::{Art, SCREEN, YELLOW, overlay, text_at};
+use super::{Art, Glyphs, SCREEN, overlay, text_at};
 use crate::{
     art::Picture,
     scene::{CREDITS_START, Floor, Scene},
 };
 
-pub(super) fn draw(buf: &mut Buffer, art: &Art, scene: Scene, floor: Floor, elapsed: f32) {
+pub(super) fn draw(
+    buf: &mut Buffer,
+    art: &Art,
+    scene: Scene,
+    floor: Floor,
+    elapsed: f32,
+    glyphs: &Glyphs,
+) {
     match scene {
         Scene::Title => {
             text_at(buf, 0, 0, include_str!("title.txt"));
             text_at(buf, 72, 35, "A game by Arthur Grover");
             text_at(buf, 60, 36, "Ported to web and desktop by Isaac Mills");
             text_at(buf, 72, 38, "'Enter' to Start");
-            text_at(buf, 72, 39, "'T' for tutorial");
         }
         Scene::Intermission => {
             // The floor title and its prompt share a left margin.
@@ -32,71 +33,22 @@ pub(super) fn draw(buf: &mut Buffer, art: &Art, scene: Scene, floor: Floor, elap
             text_at(buf, x, 19, floor.title());
             text_at(buf, x, 21, prompt);
         }
-        Scene::Intro => intro(buf, art, elapsed),
+        Scene::Intro => intro(buf, art, elapsed, glyphs.pixel),
         Scene::GameOver | Scene::Reviving => {
             let picture = if scene == Scene::Reviving {
                 Picture::GameOver2
             } else {
                 Picture::GameOver1
             };
-            overlay(buf, art.get(picture), Vec2::splat(0.5));
+            overlay(buf, art.get(picture), Vec2::splat(0.5), glyphs.pixel);
             text_at(buf, 65, 38, "'Enter' to Reclaim the Muffins");
         }
-        Scene::Finale => finale(buf, art, elapsed),
+        Scene::Finale => finale(buf, art, elapsed, glyphs),
         Scene::Playing => {}
     }
 }
 
-pub(super) fn tutorial(buf: &mut Buffer) {
-    let panel = Rect::new(40, 7, 80, 26);
-    Block::bordered()
-        .border_type(BorderType::Rounded)
-        .border_style(YELLOW)
-        .render(panel, buf);
-
-    let left = panel.x + 4;
-    let top = panel.y + 2;
-    buf.set_string(left, top, "Tutorial", YELLOW);
-    text_at(
-        buf,
-        left,
-        top + 2,
-        "Clear the goblins from both castle floors and reclaim your muffins.",
-    );
-
-    for (row, (key, instruction)) in (top + 5..).zip([
-        ("W / A / S / D", "Move forward, left, backward, or right."),
-        (
-            "Mouse / ← / →",
-            "Turn to aim. Click in the game to grab the mouse.",
-        ),
-        (
-            "F / Left mouse button",
-            "Hold to cast firebolts while on the ground.",
-        ),
-        ("Space", "Jump in your movement direction to dodge."),
-        (
-            "R / Right mouse button",
-            "Eat a held muffin to restore full health.",
-        ),
-        ("E", "Open the archway when close to it in the gallery."),
-        ("Enter", "Start, continue, or revive after defeat."),
-    ]) {
-        buf.set_string(left, row, key, YELLOW);
-        text_at(buf, left + 23, row, instruction);
-    }
-
-    text_at(
-        buf,
-        left,
-        top + 15,
-        "One goblin on each floor drops a muffin. Walk over it to pick it up.\n\
-         Muffins disappear quickly. You cast half as fast while holding one.",
-    );
-    buf.set_string(left, top + 21, "Esc or T to return", YELLOW);
-}
-
-fn intro(buf: &mut Buffer, art: &Art, elapsed: f32) {
+fn intro(buf: &mut Buffer, art: &Art, elapsed: f32, pixel: char) {
     let (picture, center, x, y, caption) = match elapsed {
         t if t < 16.0 => (
             Picture::Intro1,
@@ -135,11 +87,11 @@ fn intro(buf: &mut Buffer, art: &Art, elapsed: f32) {
             "Unacceptable, I say.",
         ),
     };
-    overlay(buf, art.get(picture), center);
+    overlay(buf, art.get(picture), center, pixel);
     text_at(buf, x, y, caption);
 }
 
-fn finale(buf: &mut Buffer, art: &Art, elapsed: f32) {
+fn finale(buf: &mut Buffer, art: &Art, elapsed: f32, glyphs: &Glyphs) {
     if elapsed < 11.3 {
         let picture = match elapsed {
             t if t < 5.0 => Picture::EndingKnight,
@@ -147,13 +99,14 @@ fn finale(buf: &mut Buffer, art: &Art, elapsed: f32) {
             t if t < 8.8 => Picture::EndingWizard2,
             _ => Picture::EndingWizard3,
         };
-        overlay(buf, art.get(picture), Vec2::splat(0.5));
+        overlay(buf, art.get(picture), Vec2::splat(0.5), glyphs.pixel);
     } else if elapsed < 16.55 {
         // RenderController fills with the brightest distance glyph during the explosion.
         let step = ((elapsed - 14.3).max(0.0) * 4.0) as u8 + 1;
         let shade = 255 / step;
+        let glyph = glyphs.shades[glyphs.shades.len() - 1];
         for cell in &mut buf.content {
-            cell.set_char('@').set_fg(Color::Rgb(shade, shade, shade));
+            cell.set_char(glyph).set_fg(Color::Rgb(shade, shade, shade));
         }
     } else if elapsed < CREDITS_START {
         text_at(buf, 78, SCREEN.height / 2, "Fin.");

@@ -10,7 +10,7 @@ use crate::{
     audio::Cue,
     collision::{Wall, Walls, wall_contact},
     combat::{Attack, spawn_attack},
-    scene::{Scene, Tutorial},
+    scene::{Overlay, Scene},
 };
 
 #[derive(Resource)]
@@ -118,9 +118,9 @@ impl Plugin for PlayerPlugin {
                 PreUpdate,
                 read_controls
                     .after(InputSystems)
-                    .run_if(in_state(Scene::Playing).and_then(in_state(Tutorial::Closed))),
+                    .run_if(in_state(Scene::Playing).and_then(in_state(Overlay::Closed))),
             )
-            .add_systems(OnEnter(Tutorial::Open), release_controls)
+            .add_systems(OnExit(Overlay::Closed), release_controls)
             .add_systems(OnExit(Scene::Playing), release_controls);
     }
 }

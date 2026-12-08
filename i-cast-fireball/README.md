@@ -4,7 +4,7 @@ A first-person terminal game about a wizard whose muffins have gone missing. Cle
 
 ## Run
 
-From this directory, run `cargo run --locked`. The game opens its own Alacritty-backed Ratatui window. The terminal fits the original 160×40 character grid to the window. The two red rows show health, and the wizard’s hands show whether a muffin is held. All four floors use Bevy and Avian3D on desktop and in the browser. Jump height affects where arrows travel and whether a firebolt hits Sir Holy.
+From this directory, run `cargo run --locked`. The game opens its own Alacritty-backed Ratatui window. The default character grid is 160×40 and fits the window. The red bar shows health, and the wizard’s hands show whether a muffin is held. All four floors use Bevy and Avian3D on desktop and in the browser. Jump height affects where arrows travel and whether a firebolt hits Sir Holy.
 
 The Cargo path dependency points to `~/PersonalProjects/bevy_ratatui` in this checkout. That fork uses a sibling `ratatui-alacritty` checkout. Adjust the path in `Cargo.toml` if the repositories live elsewhere.
 
@@ -47,9 +47,13 @@ From the repository root, `just build-web` builds the site for `/theog/` in `dis
 | Jump and dodge in the movement direction | Space |
 | Eat a held muffin and restore full health | Right mouse or R |
 | Open the gallery archway | E while nearby |
-| Open the tutorial and pause the game | T |
-| Close the tutorial and resume | Escape or T |
-| Exit on desktop or return to the title in the browser | Escape outside the tutorial |
+| Open the tutorial | Tutorial in the pause menu, or T |
+| Close the tutorial | Escape or T |
+| Open or close the pause menu in any scene | Escape outside the tutorial |
+
+The pause menu offers **Resume**, **Tutorial**, **Enhancements**, and **Return to Title**. In **Enhancements**, turn on **Better Characters** to draw artwork with full blocks and use Unicode shading for the 3D view. The setting starts off. Desktop builds also have **Quit Game**.
+
+**Resolution** scales both dimensions of the gameplay grid. Choose **1×**, **2×**, or **4×** for 160×40 through 640×160 cells. Smaller windows display a downsampled view. Title screens and cutscenes use their original text layout.
 
 One goblin on each combat floor carries a muffin. Walk over the drop before it disappears. Holding a muffin leaves one hand free and doubles the time between casts.
 

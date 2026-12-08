@@ -6,12 +6,11 @@ use bevy::{
 use ratatui::{buffer::Buffer, style::Color};
 use std::f32::consts::FRAC_PI_4;
 
-use super::{Art, Objects, SCREEN, WALL_COLOR, YELLOW, overlay, pixel};
+use super::{Art, Glyphs, Objects, SCREEN, WALL_COLOR, YELLOW, overlay, pixel};
 use crate::{
     Layer, art::Picture, combat::Attack, enemies::EnemyKind, level::WALL_HEIGHT, player::Wizard,
 };
 
-const RAMP: &[u8] = b" ':\"l1X%#&0W@";
 const FAR: f32 = 32.0;
 
 struct Panel {
@@ -59,26 +58,14 @@ fn ray_offset(index: u16, count: u16) -> f32 {
     ((2.0 * fraction - 1.0) * FRAC_PI_4).sin()
 }
 
+#[derive(Default)]
 pub(super) struct WorldRenderer {
-    columns: [f32; SCREEN.width as usize],
-    rows: [f32; SCREEN.height as usize],
+    columns: Vec<f32>,
+    rows: Vec<f32>,
     panels: Vec<Panel>,
     projectiles: Vec<(BoundingSphere, Color)>,
     slices: Vec<(f32, u32, usize)>,
     visible_projectiles: Vec<usize>,
-}
-
-impl Default for WorldRenderer {
-    fn default() -> Self {
-        Self {
-            columns: std::array::from_fn(|x| ray_offset(x as u16, SCREEN.width)),
-            rows: std::array::from_fn(|y| -ray_offset(y as u16, SCREEN.height)),
-            panels: Vec::new(),
-            projectiles: Vec::new(),
-            slices: Vec::new(),
-            visible_projectiles: Vec::new(),
-        }
-    }
 }
 
 fn paint_world(
@@ -87,6 +74,7 @@ fn paint_world(
     renderer: &mut WorldRenderer,
     art: &Art,
     spatial: &SpatialQuery,
+    shades: &[char; 13],
 ) {
     let WorldRenderer {
         columns,
@@ -96,6 +84,13 @@ fn paint_world(
         slices,
         visible_projectiles,
     } = renderer;
+    let area = buf.area;
+    if columns.len() != usize::from(area.width) || rows.len() != usize::from(area.height) {
+        columns.clear();
+        columns.extend((0..area.width).map(|x| ray_offset(x, area.width)));
+        rows.clear();
+        rows.extend((0..area.height).map(|y| -ray_offset(y, area.height)));
+    }
     let mut pictures = [None; Picture::COUNT];
     for panel in panels.iter() {
         let picture = &mut pictures[panel.picture as usize];
@@ -105,7 +100,7 @@ fn paint_world(
     }
     let walls = SpatialQueryFilter::from_mask(Layer::Wall);
     // Camera.calculateRays applies the terminal aspect correction to the world X component.
-    let aspect = f32::from(SCREEN.width) / (3.0 * f32::from(SCREEN.height));
+    let aspect = f32::from(area.width) / (3.0 * f32::from(area.height));
     let across = camera.forward.perp() * Vec2::new(aspect, 1.0);
     for (x, &column) in columns.iter().enumerate() {
         let ray = camera.forward + across * column;
@@ -171,16 +166,22 @@ fn paint_world(
                 }
             }
             if let Some(color) = color {
-                let shade = (RAMP.len() as f32 - nearest / 1.35) as usize;
+                let shade = (shades.len() as f32 - nearest / 1.35) as usize;
                 buf[(x as u16, y as u16)]
-                    .set_char(RAMP[shade.min(RAMP.len() - 1)] as char)
+                    .set_char(shades[shade.min(shades.len() - 1)])
                     .set_fg(color);
             }
         }
     }
 }
 
-pub(super) fn draw(buf: &mut Buffer, art: &Art, objects: &Objects, renderer: &mut WorldRenderer) {
+pub(super) fn draw(
+    buf: &mut Buffer,
+    art: &Art,
+    objects: &Objects,
+    renderer: &mut WorldRenderer,
+    glyphs: &Glyphs,
+) {
     let now = objects.time.elapsed_secs();
     let Ok((pos, wizard)) = objects.player.single() else {
         return;
@@ -246,8 +247,15 @@ pub(super) fn draw(buf: &mut Buffer, art: &Art, objects: &Objects, renderer: &mu
             };
             Some((BoundingSphere::new(pos.0, 0.25), color))
         }));
-    paint_world(buf, &camera, renderer, art, &objects.spatial);
-    health_bar(buf, objects.vitals.health / 5.0);
+    paint_world(
+        buf,
+        &camera,
+        renderer,
+        art,
+        &objects.spatial,
+        &glyphs.shades,
+    );
+    health_bar(buf, objects.vitals.health / 5.0, glyphs);
     let hand = match (
         objects.vitals.muffin,
         now < wizard.hand_until,
@@ -259,27 +267,32 @@ pub(super) fn draw(buf: &mut Buffer, art: &Art, objects: &Objects, renderer: &mu
         (_, true, false) => Picture::HandsRightFire,
         _ => Picture::HandsEmpty,
     };
-    overlay(buf, art.get(hand), Vec2::splat(0.5));
+    overlay(buf, art.get(hand), Vec2::splat(0.5), glyphs.pixel);
 }
 
-fn health_bar(buf: &mut Buffer, health: f32) {
-    let start = (SCREEN.width - 1) / 4;
-    let end = (SCREEN.width - 1) * 3 / 4;
-    for (y, left, right) in [
-        (SCREEN.height - 2, '/', '\\'),
-        (SCREEN.height - 1, '\\', '/'),
-    ] {
-        for x in start..=end {
-            let fraction = f32::from(x - start) / f32::from(end - start);
-            let (ch, color) = if fraction <= health {
-                ('#', Color::Rgb(197, 15, 31))
-            } else {
-                (' ', WALL_COLOR)
-            };
-            buf[(x, y)].set_char(ch).set_fg(color);
+fn health_bar(buf: &mut Buffer, health: f32, glyphs: &Glyphs) {
+    let scale = buf.area.width / SCREEN.width;
+    let start = (SCREEN.width - 1) / 4 * scale;
+    let end = ((SCREEN.width - 1) * 3 / 4 + 1) * scale;
+    let top = buf.area.height - 2 * scale;
+    let [up, down] = glyphs.health_edges;
+    for row in 0..scale {
+        for (y, edge, left, right) in [
+            (top + row, row, up, down),
+            (top + scale + row, scale - 1 - row, down, up),
+        ] {
+            for x in start..end {
+                let fraction = f32::from(x - start) / f32::from(end - start - 1);
+                let (ch, color) = if fraction <= health {
+                    (glyphs.health_fill, Color::Rgb(197, 15, 31))
+                } else {
+                    (' ', WALL_COLOR)
+                };
+                buf[(x, y)].set_char(ch).set_fg(color);
+            }
+            buf[(start - 1 - edge, y)].set_char(left).set_fg(YELLOW);
+            buf[(end + edge, y)].set_char(right).set_fg(YELLOW);
         }
-        buf[(start - 1, y)].set_char(left).set_fg(YELLOW);
-        buf[(end + 1, y)].set_char(right).set_fg(YELLOW);
     }
 }
 
@@ -287,6 +300,7 @@ fn health_bar(buf: &mut Buffer, health: f32) {
 fn angled_walls_and_sprite_match_the_java_camera() {
     use super::tests::{render_app, signature};
     use bevy::ecs::system::RunSystemOnce;
+    use ratatui::layout::Rect;
 
     let mut app = render_app();
     app.world_mut()
@@ -298,7 +312,8 @@ fn angled_walls_and_sprite_match_the_java_camera() {
                 forward: Vec2::from_angle(-42_f32.to_radians()).perp(),
             };
             let mut renderer = WorldRenderer::default();
-            paint_world(&mut frame, &camera, &mut renderer, &art, &spatial);
+            let shades = &Glyphs::ORIGINAL.shades;
+            paint_world(&mut frame, &camera, &mut renderer, &art, &spatial, shades);
             assert_eq!(signature(&frame), 0xcc27131db271e5ee, "oblique castle wall");
             frame.reset();
             frame.set_style(SCREEN, WALL_COLOR);
@@ -310,8 +325,17 @@ fn angled_walls_and_sprite_match_the_java_camera() {
                 elevation: -1.0,
                 picture: Picture::PaladinWalk1,
             });
-            paint_world(&mut frame, &camera, &mut renderer, &art, &spatial);
+            paint_world(&mut frame, &camera, &mut renderer, &art, &spatial, shades);
             assert_eq!(signature(&frame), 0x5d2129aefced67b7, "goblin sprite");
+
+            let mut larger = Buffer::empty(Rect::new(0, 0, SCREEN.width * 2, SCREEN.height * 2));
+            paint_world(&mut larger, &camera, &mut renderer, &art, &spatial, shades);
+            assert!(
+                larger
+                    .content
+                    .chunks_exact(2)
+                    .any(|pair| pair[0] != pair[1])
+            );
         })
         .unwrap();
 }

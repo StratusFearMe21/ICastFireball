@@ -1,5 +1,12 @@
 use crate::{audio::Cue, enemies::Enemy, level, player::Vitals};
-use bevy::{ecs::message::signal_message_update_system, prelude::*};
+use bevy::{
+    ecs::message::signal_message_update_system,
+    input::{
+        ButtonState,
+        keyboard::{Key, KeyboardInput},
+    },
+    prelude::*,
+};
 
 pub const CREDITS_START: f32 = 21.55;
 const CREDITS_DURATION: f32 = 5.0;
@@ -16,12 +23,26 @@ pub enum Scene {
     Finale,
 }
 
-// Keep the current scene and its entities alive while the tutorial is open.
+// Keep the current scene and its entities alive while a menu is open.
 #[derive(States, Default, Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Tutorial {
+pub enum Overlay {
     #[default]
     Closed,
-    Open,
+    Tutorial {
+        from_pause: bool,
+    },
+    Pause,
+    Enhancements,
+}
+
+impl Overlay {
+    pub fn after_tutorial(from_pause: bool) -> Self {
+        if from_pause {
+            Self::Pause
+        } else {
+            Self::Closed
+        }
+    }
 }
 
 #[derive(Resource, Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -55,7 +76,7 @@ pub struct ScenePlugin;
 impl Plugin for ScenePlugin {
     fn build(&self, app: &mut App) {
         app.init_state::<Scene>()
-            .init_state::<Tutorial>()
+            .init_state::<Overlay>()
             .init_resource::<Floor>()
             .init_resource::<Vitals>()
             .init_resource::<SceneClock>()
@@ -69,18 +90,15 @@ impl Plugin for ScenePlugin {
                 },
             )
             .add_systems(OnEnter(Scene::Reviving), revive)
-            .add_systems(
-                Update,
-                (advance_clock.run_if(in_state(Tutorial::Closed)), menu_input).chain(),
-            )
+            .add_systems(Update, (advance_clock, menu_input).chain())
             .configure_sets(
                 RunFixedMainLoop,
-                RunFixedMainLoopSystems::FixedMainLoop.run_if(in_state(Tutorial::Closed)),
+                RunFixedMainLoopSystems::FixedMainLoop.run_if(in_state(Overlay::Closed)),
             )
             // Bevy normally retires frame messages after a fixed step.
             .add_systems(
                 Last,
-                signal_message_update_system.run_if(in_state(Tutorial::Open)),
+                signal_message_update_system.run_if(not(in_state(Overlay::Closed))),
             )
             .add_systems(
                 FixedUpdate,
@@ -93,12 +111,19 @@ impl Plugin for ScenePlugin {
 
 fn advance_clock(
     state: Res<State<Scene>>,
+    overlay: Res<State<Overlay>>,
     time: Res<Time>,
     mut clock: ResMut<SceneClock>,
     mut commands: Commands,
 ) {
-    let prior = if state.is_changed() { 0.0 } else { clock.0 };
-    clock.0 = prior + time.delta_secs();
+    if state.is_changed() {
+        clock.0 = 0.0;
+    }
+    if *overlay.get() != Overlay::Closed {
+        return;
+    }
+    let prior = clock.0;
+    clock.0 += time.delta_secs();
     if *state.get() == Scene::Finale {
         for (at, cue) in [
             (2.0, Cue::Taunt),
@@ -114,29 +139,59 @@ fn advance_clock(
 
 fn menu_input(
     state: Res<State<Scene>>,
-    tutorial: Res<State<Tutorial>>,
+    overlay: Res<State<Overlay>>,
     clock: Res<SceneClock>,
     keys: Res<ButtonInput<KeyCode>>,
+    mut keyboard: MessageReader<KeyboardInput>,
     mut next: ResMut<NextState<Scene>>,
-    mut next_tutorial: ResMut<NextState<Tutorial>>,
-    #[cfg(not(target_arch = "wasm32"))] mut exit: MessageWriter<AppExit>,
+    mut next_overlay: ResMut<NextState<Overlay>>,
+    #[cfg(target_arch = "wasm32")] mut pointer_locked: Local<bool>,
 ) {
-    if *tutorial.get() == Tutorial::Open {
-        if keys.any_just_pressed([KeyCode::Escape, KeyCode::KeyT]) {
-            next_tutorial.set(Tutorial::Closed);
+    let escape = keyboard.read().fold(false, |pressed, event| {
+        pressed
+            || (event.logical_key == Key::Escape
+                && event.state == ButtonState::Pressed
+                && !event.repeat)
+    });
+    let tutorial = keys.just_pressed(KeyCode::KeyT);
+    let pause = escape;
+    #[cfg(target_arch = "wasm32")]
+    let pause = {
+        // The browser can consume Escape when releasing pointer lock.
+        let locked = web_sys::window()
+            .and_then(|window| window.document())
+            .is_some_and(|document| document.pointer_lock_element().is_some());
+        let unlocked = std::mem::replace(&mut *pointer_locked, locked) && !locked;
+        pause || (*state.get() == Scene::Playing && unlocked)
+    };
+    match overlay.get() {
+        Overlay::Tutorial { from_pause } => {
+            if escape || tutorial {
+                next_overlay.set(Overlay::after_tutorial(*from_pause));
+            }
+            return;
         }
-        return;
-    }
-    if keys.just_pressed(KeyCode::Escape) {
-        #[cfg(not(target_arch = "wasm32"))]
-        exit.write(AppExit::Success);
-        #[cfg(target_arch = "wasm32")]
-        next.set(Scene::Title);
-        return;
-    }
-    if keys.just_pressed(KeyCode::KeyT) {
-        next_tutorial.set(Tutorial::Open);
-        return;
+        Overlay::Pause => {
+            if escape {
+                next_overlay.set(Overlay::Closed);
+            }
+            return;
+        }
+        Overlay::Enhancements => {
+            if escape {
+                next_overlay.set(Overlay::Pause);
+            }
+            return;
+        }
+        Overlay::Closed if pause => {
+            next_overlay.set(Overlay::Pause);
+            return;
+        }
+        Overlay::Closed if tutorial => {
+            next_overlay.set(Overlay::Tutorial { from_pause: false });
+            return;
+        }
+        Overlay::Closed => {}
     }
     let enter = keys.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter]);
     match state.get() {

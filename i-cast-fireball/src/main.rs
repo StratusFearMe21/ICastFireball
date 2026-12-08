@@ -5,6 +5,7 @@ mod audio;
 mod collision;
 mod combat;
 mod enemies;
+mod gui;
 mod level;
 mod player;
 mod scene;
@@ -66,6 +67,7 @@ fn run() {
         .insert_resource(WinitSettings::continuous())
         .add_plugins((
             WindowedPlugins,
+            gui::TerminalEguiPlugin,
             GamePlugin,
             audio::SoundPlugin,
             terminal::TerminalPlugin,

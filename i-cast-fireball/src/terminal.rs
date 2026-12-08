@@ -15,7 +15,7 @@ use fearless_simd::{Level, dispatch, prelude::*};
 use ratatui::{
     buffer::{Buffer, Cell},
     layout::Rect,
-    style::{Color, Style},
+    style::Color,
 };
 
 use crate::{
@@ -23,7 +23,7 @@ use crate::{
     enemies::Enemy,
     level::Painting,
     player::{Vitals, Wizard},
-    scene::{Floor, Scene, SceneClock, Tutorial},
+    scene::{Floor, Scene, SceneClock},
 };
 
 const SCREEN: Rect = Rect::new(0, 0, 160, 40);
@@ -31,37 +31,120 @@ const WHITE: Color = Color::Rgb(255, 255, 255);
 const WALL_COLOR: Color = Color::Rgb(204, 204, 204);
 const YELLOW: Color = Color::Rgb(193, 156, 0);
 
+#[derive(Resource, Default)]
+pub(super) struct RenderSettings {
+    pub better_characters: bool,
+    pub resolution: Resolution,
+}
+
+impl RenderSettings {
+    fn screen(&self, scene: Scene) -> Rect {
+        // Titles and cutscenes use the original character layouts for captions and artwork.
+        if scene == Scene::Playing {
+            let scale = self.resolution as u16;
+            Rect::new(0, 0, SCREEN.width * scale, SCREEN.height * scale)
+        } else {
+            SCREEN
+        }
+    }
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(super) enum Resolution {
+    #[default]
+    X1 = 1,
+    X2 = 2,
+    X4 = 4,
+}
+
+impl Resolution {
+    pub const OPTIONS: [(Self, &'static str); 3] =
+        [(Self::X1, "1×"), (Self::X2, "2×"), (Self::X4, "4×")];
+}
+
+struct Glyphs {
+    pixel: char,
+    shades: [char; 13],
+    health_fill: char,
+    health_edges: [char; 2],
+}
+
+impl Glyphs {
+    const ORIGINAL: Self = Self {
+        pixel: '∎',
+        shades: [
+            ' ', '\'', ':', '"', 'l', '1', 'X', '%', '#', '&', '0', 'W', '@',
+        ],
+        health_fill: '#',
+        health_edges: ['/', '\\'],
+    };
+
+    const ENHANCED: Self = Self {
+        pixel: '█',
+        shades: [
+            ' ', '░', '░', '░', '▒', '▒', '▒', '▓', '▓', '▓', '█', '█', '█',
+        ],
+        health_fill: '▓',
+        health_edges: ['╱', '╲'],
+    };
+}
+
 pub struct TerminalPlugin;
 impl Plugin for TerminalPlugin {
     fn build(&self, app: &mut App) {
         fonts::install(app);
         app.init_resource::<PictureHandles>()
+            .init_resource::<RenderSettings>()
             .add_systems(PreUpdate, fit_font.after(WindowedSystems))
             .add_systems(PostUpdate, draw.before(WindowedPresent));
     }
 }
 
-// Measure the backend's actual font once. Keep all 160 columns and 40 rows in view when
-// the window changes size or moves between displays with different scale factors.
+// Measure the font once and fit the current grid to the window's physical pixels.
 fn fit_font(
     window: Single<&Window, With<bevy::window::PrimaryWindow>>,
     context: If<NonSend<WindowedContext>>,
-    mut settings: ResMut<WindowedSettings>,
+    state: Res<State<Scene>>,
+    settings: Res<RenderSettings>,
+    mut windowed: ResMut<WindowedSettings>,
     mut cell_per_em: Local<Option<Vec2>>,
 ) {
     let scale = window.scale_factor();
     let metrics = *cell_per_em.get_or_insert_with(|| {
         // Alacritty rounds both cell dimensions down to whole physical pixels.
-        (context.backend().cell_size() + Vec2::splat(0.5)) / (settings.font.size.as_px() * scale)
+        (context.backend().cell_size() + Vec2::splat(0.5)) / (windowed.font.size.as_px() * scale)
     });
-    let grid = Vec2::new(SCREEN.width.into(), SCREEN.height.into());
+    let screen = settings.screen(*state.get());
+    let grid = Vec2::new(screen.width.into(), screen.height.into());
     let available = (window.physical_size().as_vec2() / grid).floor();
-    if available.min_element() < 1.0 {
-        return;
-    }
-    let ideal = FontSize::from_px((available / metrics).min_element() / scale);
-    if settings.font.size != ideal {
-        settings.font.size = ideal;
+    let (pixels, cell) = if screen == SCREEN {
+        ((available.max(Vec2::ONE) / metrics).min_element(), None)
+    } else {
+        // Whole-pixel cells are small at high resolutions. Keep their 1:2 proportions
+        // and use the smallest cell even when the requested grid needs downsampling.
+        let width = available.x.min((available.y * 0.5).floor()).max(1.0);
+        let cell = Vec2::new(width, 2.0 * width);
+        (
+            ((cell + Vec2::splat(0.5)) / metrics).min_element(),
+            Some(cell),
+        )
+    };
+    let ideal = FontSize::from_px(pixels / scale);
+    let offset = windowed.font.offset;
+    let spacing = if let Some(cell) = cell.filter(|_| windowed.font.size == ideal) {
+        // Once the backend applies the font size, correct its platform-specific rounding.
+        IVec2::new(i32::from(offset.x), i32::from(offset.y))
+            + (cell - context.backend().cell_size()).as_ivec2()
+    } else {
+        IVec2::ZERO
+    };
+    let [x, y] = spacing
+        .to_array()
+        .map(|value| value.clamp(i8::MIN.into(), i8::MAX.into()) as i8);
+    if windowed.font.size != ideal || [offset.x, offset.y] != [x, y] {
+        windowed.font.size = ideal;
+        windowed.font.offset.x = x;
+        windowed.font.offset.y = y;
     }
 }
 
@@ -72,47 +155,55 @@ fn pixel(image: &Image, x: u32, y: u32) -> Option<Color> {
     Some(Color::Rgb(r, g, b))
 }
 
-// Each opaque source pixel covers two columns and one row in the Java overlay.
-fn overlay(buf: &mut Buffer, image: Option<&Image>, center: Vec2) {
+// Scale the original two-column, one-row image pixels with the view.
+fn overlay(buf: &mut Buffer, image: Option<&Image>, center: Vec2, glyph: char) {
     let Some(image) = image else { return };
     let Some(data) = &image.data else { return };
     if !matches!(image.texture_descriptor.format.pixel_size(), Ok(4)) {
         return;
     }
-    let width = image.width() as i32 * 2;
-    let height = image.height() as i32;
-    let left = (center.x * f32::from(SCREEN.width)) as i32 - width / 2;
-    let top = (center.y * f32::from(SCREEN.height)) as i32 - height / 2;
+    let scale = i32::from(buf.area.width / SCREEN.width);
+    let pixel_width = scale * 2;
+    let width = image.width() as i32 * pixel_width;
+    let height = image.height() as i32 * scale;
+    let left = ((center.x * f32::from(SCREEN.width)) as i32 - image.width() as i32) * scale;
+    let top = ((center.y * f32::from(SCREEN.height)) as i32 - image.height() as i32 / 2) * scale;
     let first_cell = left.max(0);
-    let end_cell = (left + width).min(SCREEN.width.into());
+    let end_cell = (left + width).min(buf.area.width.into());
     if first_cell >= end_cell {
         return;
     }
-    let first_pixel = (first_cell - left) / 2;
-    let end_pixel = (end_cell - left + 1) / 2;
-    let first_pair = left + first_pixel * 2;
+    let first_pixel = (first_cell - left) / pixel_width;
+    let end_pixel = (end_cell - left + pixel_width - 1) / pixel_width;
+    let row_left = left + first_pixel * pixel_width;
     let byte_count = (end_pixel - first_pixel) as usize * 4;
     let level = Level::new();
-    for y in top.max(0)..(top + height).min(SCREEN.height.into()) {
-        let Ok(start) =
-            image.pixel_data_offset(UVec3::new(first_pixel as u32, (y - top) as u32, 0))
-        else {
+    let stride = usize::from(buf.area.width);
+    for y in top.max(0)..(top + height).min(buf.area.height.into()) {
+        let image_y = ((y - top) / scale) as u32;
+        let Ok(start) = image.pixel_data_offset(UVec3::new(first_pixel as u32, image_y, 0)) else {
             continue;
         };
         let bytes = &data[start..start + byte_count];
-        let stride = usize::from(SCREEN.width);
         let row_start = y as usize * stride;
         let cells = &mut buf.content[row_start..row_start + stride];
         if level.is_fallback() {
-            overlay_row_tail(bytes, first_pair, cells);
+            overlay_row_tail(bytes, row_left, pixel_width, cells, glyph);
         } else {
-            dispatch!(level, simd => overlay_row(simd, bytes, first_pair, cells));
+            dispatch!(level, simd => overlay_row(simd, bytes, row_left, pixel_width, cells, glyph));
         }
     }
 }
 
 #[inline(always)]
-fn overlay_row<S: Simd>(simd: S, bytes: &[u8], mut left: i32, cells: &mut [Cell]) {
+fn overlay_row<S: Simd>(
+    simd: S,
+    bytes: &[u8],
+    mut left: i32,
+    pixel_width: i32,
+    cells: &mut [Cell],
+    glyph: char,
+) {
     // The alpha byte is the fourth lane of each pixel. Ignore matching RGB lanes.
     const ALPHA_LANES: u64 = 0x8888_8888_8888_8888;
     let mut chunks = bytes.chunks_exact(S::u8s::LEN);
@@ -122,27 +213,39 @@ fn overlay_row<S: Simd>(simd: S, bytes: &[u8], mut left: i32, cells: &mut [Cell]
         while opaque != 0 {
             let alpha = opaque.trailing_zeros() as usize;
             let color = Color::Rgb(chunk[alpha - 3], chunk[alpha - 2], chunk[alpha - 1]);
-            draw_overlay_pair(cells, left + (alpha / 4) as i32 * 2, color);
+            draw_overlay_pixel(
+                cells,
+                left + (alpha / 4) as i32 * pixel_width,
+                pixel_width,
+                color,
+                glyph,
+            );
             opaque &= opaque - 1;
         }
-        left += (S::u8s::LEN / 4) as i32 * 2;
+        left += (S::u8s::LEN / 4) as i32 * pixel_width;
     }
-    overlay_row_tail(chunks.remainder(), left, cells);
+    overlay_row_tail(chunks.remainder(), left, pixel_width, cells, glyph);
 }
 
-fn overlay_row_tail(bytes: &[u8], left: i32, cells: &mut [Cell]) {
+fn overlay_row_tail(bytes: &[u8], left: i32, pixel_width: i32, cells: &mut [Cell], glyph: char) {
     for (x, &[r, g, b, a]) in bytes.as_chunks::<4>().0.iter().enumerate() {
         if a == u8::MAX {
-            draw_overlay_pair(cells, left + x as i32 * 2, Color::Rgb(r, g, b));
+            draw_overlay_pixel(
+                cells,
+                left + x as i32 * pixel_width,
+                pixel_width,
+                Color::Rgb(r, g, b),
+                glyph,
+            );
         }
     }
 }
 
-fn draw_overlay_pair(cells: &mut [Cell], left: i32, color: Color) {
+fn draw_overlay_pixel(cells: &mut [Cell], left: i32, width: i32, color: Color, glyph: char) {
     let start = left.max(0) as usize;
-    let end = (left + 2).min(cells.len() as i32) as usize;
+    let end = (left + width).min(cells.len() as i32) as usize;
     for cell in &mut cells[start..end] {
-        cell.set_char('∎').set_fg(color);
+        cell.set_char(glyph).set_fg(color);
     }
 }
 
@@ -152,17 +255,37 @@ fn text_at(buf: &mut Buffer, x: u16, y: u16, text: &str) {
     }
 }
 
-// The original layout is authored in cells. Center the frame without stretching its glyphs.
 fn present(screen: &Buffer, target: &mut Buffer) {
     let area = target.area;
-    let width = SCREEN.width.min(area.width) as usize;
-    let height = SCREEN.height.min(area.height) as usize;
+    let source = screen.area;
+    if source != SCREEN && (source.width > area.width || source.height > area.height) {
+        // A terminal cell needs at least a physical pixel. Sample the full high-resolution
+        // view into the visible grid when the window is too small to show every cell.
+        let scale = (f32::from(area.width) / f32::from(source.width))
+            .min(f32::from(area.height) / f32::from(source.height));
+        let width = (f32::from(source.width) * scale).round() as usize;
+        let height = (f32::from(source.height) * scale).round() as usize;
+        let x = (usize::from(area.width) - width) / 2;
+        let y = (usize::from(area.height) - height) / 2;
+        for row in 0..height {
+            let src = (2 * row + 1) * usize::from(source.height) / (2 * height)
+                * usize::from(source.width);
+            let dst = (y + row) * usize::from(area.width) + x;
+            for column in 0..width {
+                let source_column = (2 * column + 1) * usize::from(source.width) / (2 * width);
+                target.content[dst + column].clone_from(&screen.content[src + source_column]);
+            }
+        }
+        return;
+    }
+    let width = source.width.min(area.width) as usize;
+    let height = source.height.min(area.height) as usize;
     let x = (area.width as usize - width) / 2;
     let y = (area.height as usize - height) / 2;
-    let source_x = (SCREEN.width as usize - width) / 2;
-    let source_y = (SCREEN.height as usize - height) / 2;
+    let source_x = (source.width as usize - width) / 2;
+    let source_y = (source.height as usize - height) / 2;
     for row in 0..height {
-        let src = (source_y + row) * SCREEN.width as usize + source_x;
+        let src = (source_y + row) * source.width as usize + source_x;
         let dst = (y + row) * area.width as usize + x;
         target.content[dst..dst + width].clone_from_slice(&screen.content[src..src + width]);
     }
@@ -193,9 +316,9 @@ fn draw(
     art: Art,
     objects: Objects,
     state: Res<State<Scene>>,
-    tutorial: Res<State<Tutorial>>,
     floor: Res<Floor>,
     elapsed: Res<SceneClock>,
+    settings: Res<RenderSettings>,
 ) -> Result {
     render(
         &mut renderer,
@@ -204,7 +327,7 @@ fn draw(
         *state.get(),
         *floor,
         elapsed.0,
-        *tutorial.get(),
+        &settings,
     );
     terminal.draw(|frame| present(&renderer.screen, frame.buffer_mut()))?;
     Ok(())
@@ -217,18 +340,23 @@ fn render(
     scene: Scene,
     floor: Floor,
     elapsed: f32,
-    tutorial: Tutorial,
+    settings: &RenderSettings,
 ) {
-    let screen = &mut renderer.screen;
-    screen.resize(SCREEN);
-    screen.reset();
-    screen.set_style(SCREEN, Style::new().fg(WALL_COLOR));
-    if tutorial == Tutorial::Open {
-        menus::tutorial(screen);
-    } else if scene == Scene::Playing {
-        world::draw(screen, art, objects, &mut renderer.world);
+    let glyphs = if settings.better_characters {
+        &Glyphs::ENHANCED
     } else {
-        menus::draw(screen, art, scene, floor, elapsed);
+        &Glyphs::ORIGINAL
+    };
+    let screen = &mut renderer.screen;
+    let area = settings.screen(scene);
+    screen.resize(area);
+    let mut empty = Cell::EMPTY;
+    empty.set_fg(WALL_COLOR);
+    screen.content.fill(empty);
+    if scene == Scene::Playing {
+        world::draw(screen, art, objects, &mut renderer.world, glyphs);
+    } else {
+        menus::draw(screen, art, scene, floor, elapsed, glyphs);
     }
 }
 

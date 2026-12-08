@@ -4,12 +4,12 @@ use crate::{
     combat::{Attack, Muffin, spawn_attack},
     enemies::{Enemy, EnemyKind, spawn_enemy},
     player::{Vitals, Wizard},
-    scene::{Floor, Scene, SceneClock, Tutorial},
+    scene::{Floor, Overlay, Scene, SceneClock},
 };
 use bevy::{
     input::{
         ButtonState, InputPlugin,
-        keyboard::{Key, KeyboardInput},
+        keyboard::{Key, KeyboardInput, NativeKey},
     },
     state::app::StatesPlugin,
     time::TimeUpdateStrategy,
@@ -22,9 +22,18 @@ fn ticks(app: &mut App, count: usize) {
 }
 
 pub(super) fn send_key(app: &mut App, key_code: KeyCode, state: ButtonState) {
+    let logical_key = match key_code {
+        KeyCode::Escape => Key::Escape,
+        KeyCode::Enter | KeyCode::NumpadEnter => Key::Enter,
+        _ => Key::Unidentified(NativeKey::Unidentified),
+    };
+    send_mapped_key(app, key_code, logical_key, state);
+}
+
+fn send_mapped_key(app: &mut App, key_code: KeyCode, logical_key: Key, state: ButtonState) {
     app.world_mut().write_message(KeyboardInput {
         key_code,
-        logical_key: Key::Enter,
+        logical_key,
         state,
         text: None,
         repeat: false,
@@ -99,8 +108,8 @@ fn tutorial_opens_from_the_title_and_closes_with_either_key() {
         key(&mut app, KeyCode::KeyT, ButtonState::Pressed);
         ticks(&mut app, 3);
         assert_eq!(
-            *app.world().resource::<State<Tutorial>>().get(),
-            Tutorial::Open
+            *app.world().resource::<State<Overlay>>().get(),
+            Overlay::Tutorial { from_pause: false }
         );
         key(&mut app, KeyCode::KeyT, ButtonState::Released);
         enter(&mut app);
@@ -109,8 +118,8 @@ fn tutorial_opens_from_the_title_and_closes_with_either_key() {
         key(&mut app, close, ButtonState::Pressed);
         key(&mut app, close, ButtonState::Released);
         assert_eq!(
-            *app.world().resource::<State<Tutorial>>().get(),
-            Tutorial::Closed
+            *app.world().resource::<State<Overlay>>().get(),
+            Overlay::Closed
         );
         assert_eq!(scene(&app), Scene::Title);
         assert!(app.should_exit().is_none());
@@ -123,12 +132,16 @@ fn tutorial_opens_from_the_title_and_closes_with_either_key() {
 fn tutorial_pauses_and_restores_the_current_floor() {
     let mut app = enter_floor(Floor::Second);
     app.world_mut().resource_mut::<Vitals>().health = 2.0;
-    key(&mut app, KeyCode::KeyT, ButtonState::Pressed);
-    key(&mut app, KeyCode::KeyT, ButtonState::Released);
+    key(&mut app, KeyCode::Escape, ButtonState::Pressed);
+    key(&mut app, KeyCode::Escape, ButtonState::Released);
     assert_eq!(
-        *app.world().resource::<State<Tutorial>>().get(),
-        Tutorial::Open
+        *app.world().resource::<State<Overlay>>().get(),
+        Overlay::Pause
     );
+    app.world_mut()
+        .resource_mut::<NextState<Overlay>>()
+        .set(Overlay::Tutorial { from_pause: true });
+    app.update();
     let pos = player_pos(&mut app);
     let clock = app.world().resource::<SceneClock>().0;
     let fixed = app.world().resource::<Time<Fixed>>().elapsed();
@@ -143,8 +156,16 @@ fn tutorial_pauses_and_restores_the_current_floor() {
     key(&mut app, KeyCode::Escape, ButtonState::Pressed);
     key(&mut app, KeyCode::Escape, ButtonState::Released);
     assert_eq!(
-        *app.world().resource::<State<Tutorial>>().get(),
-        Tutorial::Closed
+        *app.world().resource::<State<Overlay>>().get(),
+        Overlay::Pause
+    );
+    assert_eq!(app.world().resource::<Time<Fixed>>().elapsed(), fixed);
+
+    key(&mut app, KeyCode::Escape, ButtonState::Pressed);
+    key(&mut app, KeyCode::Escape, ButtonState::Released);
+    assert_eq!(
+        *app.world().resource::<State<Overlay>>().get(),
+        Overlay::Closed
     );
     assert_eq!(scene(&app), Scene::Playing);
     assert!(app.should_exit().is_none());
@@ -154,6 +175,92 @@ fn tutorial_pauses_and_restores_the_current_floor() {
     key(&mut app, KeyCode::KeyW, ButtonState::Pressed);
     ticks(&mut app, 8);
     assert!(player_pos(&mut app).z > pos.z);
+}
+
+#[test]
+fn escape_opens_and_closes_pause_in_every_scene() {
+    let mut app = game_app();
+    app.finish();
+    app.cleanup();
+
+    for current in [
+        Scene::Title,
+        Scene::Intro,
+        Scene::Intermission,
+        Scene::Playing,
+        Scene::GameOver,
+        Scene::Reviving,
+        Scene::Finale,
+    ] {
+        app.world_mut()
+            .resource_mut::<NextState<Scene>>()
+            .set(current);
+        app.update();
+        key(&mut app, KeyCode::Escape, ButtonState::Pressed);
+        key(&mut app, KeyCode::Escape, ButtonState::Released);
+        assert_eq!(
+            *app.world().resource::<State<Overlay>>().get(),
+            Overlay::Pause,
+            "{current:?}"
+        );
+        let clock = app.world().resource::<SceneClock>().0;
+        let fixed = app.world().resource::<Time<Fixed>>().elapsed();
+
+        enter(&mut app);
+        assert_eq!(scene(&app), current);
+        assert_eq!(app.world().resource::<SceneClock>().0, clock);
+        assert_eq!(app.world().resource::<Time<Fixed>>().elapsed(), fixed);
+
+        app.world_mut()
+            .resource_mut::<NextState<Overlay>>()
+            .set(Overlay::Enhancements);
+        app.update();
+        assert_eq!(
+            *app.world().resource::<State<Overlay>>().get(),
+            Overlay::Enhancements
+        );
+        key(&mut app, KeyCode::Escape, ButtonState::Pressed);
+        key(&mut app, KeyCode::Escape, ButtonState::Released);
+        assert_eq!(
+            *app.world().resource::<State<Overlay>>().get(),
+            Overlay::Pause
+        );
+        assert_eq!(app.world().resource::<Time<Fixed>>().elapsed(), fixed);
+
+        key(&mut app, KeyCode::Escape, ButtonState::Pressed);
+        key(&mut app, KeyCode::Escape, ButtonState::Released);
+        assert_eq!(
+            *app.world().resource::<State<Overlay>>().get(),
+            Overlay::Closed,
+            "{current:?}"
+        );
+        assert_eq!(scene(&app), current);
+        assert!(app.world().resource::<Time<Fixed>>().elapsed() > fixed);
+        assert!(app.should_exit().is_none());
+    }
+}
+
+#[test]
+fn pause_follows_remapped_escape() {
+    let mut app = game_app();
+    app.finish();
+    app.cleanup();
+    app.update();
+
+    for (physical, logical, expected) in [
+        (KeyCode::Escape, Key::CapsLock, Overlay::Closed),
+        (KeyCode::CapsLock, Key::Escape, Overlay::Pause),
+        (KeyCode::Escape, Key::CapsLock, Overlay::Pause),
+        (KeyCode::CapsLock, Key::Escape, Overlay::Closed),
+    ] {
+        send_mapped_key(&mut app, physical, logical.clone(), ButtonState::Pressed);
+        app.update();
+        send_mapped_key(&mut app, physical, logical, ButtonState::Released);
+        app.update();
+        assert_eq!(*app.world().resource::<State<Overlay>>().get(), expected);
+    }
+    assert_eq!(scene(&app), Scene::Title);
+    assert!(app.should_exit().is_none());
 }
 
 #[test]

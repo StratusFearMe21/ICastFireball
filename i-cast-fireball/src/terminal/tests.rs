@@ -18,27 +18,60 @@ fn overlay_keeps_clipped_cell_pairs_and_skips_nonopaque_pixels() {
     image.texture_descriptor.size.width = 81;
     image.data = Some(pixels.clone());
 
-    let mut actual = Buffer::empty(SCREEN);
-    overlay(&mut actual, Some(&image), Vec2::new(0.5, 0.0));
+    for multiplier in [1, 4] {
+        let area = Rect::new(0, 0, SCREEN.width * multiplier, SCREEN.height * multiplier);
+        let stride = usize::from(area.width);
+        for glyph in ['∎', '█'] {
+            let mut actual = Buffer::empty(area);
+            overlay(&mut actual, Some(&image), Vec2::new(0.5, 0.0), glyph);
 
-    let mut scalar = Buffer::empty(SCREEN);
-    overlay_row_tail(
-        &pixels,
-        -1,
-        &mut scalar.content[..usize::from(SCREEN.width)],
-    );
-    assert_eq!(actual, scalar);
+            let mut scalar = Buffer::empty(area);
+            for row in scalar
+                .content
+                .chunks_exact_mut(stride)
+                .take(multiplier.into())
+            {
+                overlay_row_tail(
+                    &pixels,
+                    -i32::from(multiplier),
+                    2 * i32::from(multiplier),
+                    row,
+                    glyph,
+                );
+            }
+            assert_eq!(actual, scalar);
 
-    let mut expected = Buffer::empty(SCREEN);
-    for (column, color) in [
-        (0, Color::Rgb(12, 34, 56)),
-        (79, Color::Rgb(23, 45, 67)),
-        (80, Color::Rgb(23, 45, 67)),
-        (159, Color::Rgb(34, 56, 78)),
-    ] {
-        expected[(column, 0)].set_char('∎').set_fg(color);
+            let mut expected = Buffer::empty(area);
+            for (column, color) in [
+                (0, Color::Rgb(12, 34, 56)),
+                (79, Color::Rgb(23, 45, 67)),
+                (80, Color::Rgb(23, 45, 67)),
+                (159, Color::Rgb(34, 56, 78)),
+            ] {
+                for y in 0..multiplier {
+                    for x in column * multiplier..(column + 1) * multiplier {
+                        expected[(x, y)].set_char(glyph).set_fg(color);
+                    }
+                }
+            }
+            assert_eq!(actual, expected);
+        }
     }
-    assert_eq!(actual, expected);
+}
+
+#[test]
+fn high_resolution_frame_is_downsampled_and_centered_in_a_small_terminal() {
+    let mut source = Buffer::empty(Rect::new(0, 0, 320, 80));
+    source[(1, 1)].set_char('A');
+    source[(319, 79)].set_char('B');
+    let mut target = Buffer::empty(Rect::new(0, 0, 160, 60));
+
+    present(&source, &mut target);
+
+    assert_eq!(target[(0, 10)].symbol(), "A");
+    assert_eq!(target[(159, 49)].symbol(), "B");
+    assert_eq!(target[(0, 9)].symbol(), " ");
+    assert_eq!(target[(159, 50)].symbol(), " ");
 }
 
 #[test]
@@ -140,7 +173,7 @@ fn check_frame(app: &mut App, scene: Scene, elapsed: f32, expected: u64) {
                 scene,
                 Floor::First,
                 elapsed,
-                Tutorial::Closed,
+                &RenderSettings::default(),
             );
             signature(&renderer.screen)
         })
@@ -149,40 +182,11 @@ fn check_frame(app: &mut App, scene: Scene, elapsed: f32, expected: u64) {
 }
 
 #[test]
-fn tutorial_frame_shows_instructions_and_both_exit_keys() {
-    let mut app = render_app();
-    app.world_mut()
-        .run_system_once(|art: Art, objects: Objects| {
-            let mut renderer = Renderer::default();
-            render(
-                &mut renderer,
-                &art,
-                &objects,
-                Scene::Playing,
-                Floor::First,
-                0.0,
-                Tutorial::Open,
-            );
-            let text = renderer
-                .screen
-                .content
-                .chunks_exact(usize::from(SCREEN.width))
-                .map(|row| row.iter().map(Cell::symbol).collect::<String>())
-                .collect::<Vec<_>>()
-                .join("\n");
-            assert!(text.contains("Tutorial"));
-            assert!(text.contains("Hold to cast firebolts"));
-            assert!(text.contains("Esc or T to return"));
-        })
-        .unwrap();
-}
-
-#[test]
 fn original_terminal_frames() {
     let mut app = render_app();
     for (scene, elapsed, expected) in [
-        // The title frame includes both credits and the Enter and T prompts.
-        (Scene::Title, 0.0, 0x4ff10fe0866595c4),
+        // The title frame includes both credits and the Enter prompt.
+        (Scene::Title, 0.0, 0x73bed4334880cc6d),
         (Scene::Intro, 3.0, 0x48d3ccc6a81dc2d4),
         (Scene::Intermission, 0.0, 0xce4345607b54487d),
         (Scene::Playing, 0.0, 0x616bd4766be757cd),
@@ -204,4 +208,106 @@ fn original_terminal_frames() {
         )
         .unwrap();
     check_frame(&mut app, Scene::Playing, 0.0, 0x65db1edd5cb11a57);
+}
+
+#[test]
+fn resolution_changes_the_gameplay_grid_and_scales_the_health_bar() {
+    let mut app = render_app();
+    app.world_mut()
+        .run_system_once(|art: Art, objects: Objects| {
+            let mut renderer = Renderer::default();
+            for (resolution, width, height) in [
+                (Resolution::X1, 160, 40),
+                (Resolution::X2, 320, 80),
+                (Resolution::X4, 640, 160),
+                (Resolution::X1, 160, 40),
+            ] {
+                let settings = RenderSettings {
+                    resolution,
+                    ..default()
+                };
+                render(
+                    &mut renderer,
+                    &art,
+                    &objects,
+                    Scene::Playing,
+                    Floor::First,
+                    0.0,
+                    &settings,
+                );
+                let frame = &renderer.screen;
+                assert_eq!(frame.area, Rect::new(0, 0, width, height));
+                assert_eq!(settings.screen(Scene::Intro), SCREEN);
+
+                let center = width / 2;
+                let bar_top = height - 2 * resolution as u16;
+                let red = Color::Rgb(197, 15, 31);
+                assert_ne!(frame[(center, bar_top - 1)].fg, red);
+                assert_eq!(frame[(center, bar_top)].fg, red);
+                assert_eq!(frame[(center, height - 1)].fg, red);
+                assert!(
+                    frame
+                        .content
+                        .iter()
+                        .any(|cell| cell.fg == WALL_COLOR && cell.symbol() != " ")
+                );
+            }
+        })
+        .unwrap();
+}
+
+#[test]
+fn better_characters_change_glyphs_without_changing_cell_colors() {
+    let mut app = render_app();
+    app.world_mut()
+        .run_system_once(|art: Art, objects: Objects| {
+            let mut renderer = Renderer::default();
+            for (scene, elapsed, changes) in [
+                (
+                    Scene::Playing,
+                    0.0,
+                    &[("∎", "█"), ("#", "▓"), ("/", "╱")][..],
+                ),
+                (Scene::GameOver, 0.0, &[("∎", "█")]),
+                (Scene::Finale, 15.3, &[("@", "█")]),
+            ] {
+                let mut frame = |settings| {
+                    render(
+                        &mut renderer,
+                        &art,
+                        &objects,
+                        scene,
+                        Floor::First,
+                        elapsed,
+                        &settings,
+                    );
+                    renderer.screen.clone()
+                };
+                let original = frame(RenderSettings::default());
+                let enhanced = frame(RenderSettings {
+                    better_characters: true,
+                    ..default()
+                });
+                let cells = original.content.iter().zip(&enhanced.content);
+                assert!(
+                    cells
+                        .clone()
+                        .all(|(old, new)| old.fg == new.fg && old.bg == new.bg)
+                );
+                for &(before, after) in changes {
+                    assert!(
+                        cells
+                            .clone()
+                            .any(|(old, new)| old.symbol() == before && new.symbol() == after)
+                    );
+                }
+                if scene == Scene::Playing {
+                    assert!(cells.clone().any(|(old, new)| old.fg == WALL_COLOR
+                        && old.symbol().is_ascii()
+                        && matches!(new.symbol(), "░" | "▒" | "▓")));
+                }
+                assert_eq!(frame(RenderSettings::default()), original);
+            }
+        })
+        .unwrap();
 }

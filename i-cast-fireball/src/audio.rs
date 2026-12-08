@@ -1,7 +1,7 @@
 use bevy::{audio::Volume, prelude::*};
 use std::collections::HashMap;
 
-use crate::scene::{Floor, Scene, Tutorial};
+use crate::scene::{Floor, Overlay, Scene};
 
 #[derive(Event, Copy, Clone)]
 pub enum Cue {
@@ -58,15 +58,15 @@ impl Plugin for SoundPlugin {
             .add_systems(OnEnter(Scene::Playing), soundtrack)
             .add_systems(OnEnter(Scene::Intro), soundtrack)
             .add_systems(OnEnter(Scene::GameOver), soundtrack)
-            .add_systems(Update, pause_for_tutorial.run_if(state_changed::<Tutorial>));
+            .add_systems(Update, sync_pause.run_if(state_changed::<Overlay>));
     }
 }
 
-fn pause_for_tutorial(
-    tutorial: Res<State<Tutorial>>,
+fn sync_pause(
+    overlay: Res<State<Overlay>>,
     mut audio: Query<(&mut PlaybackSettings, Option<&AudioSink>), With<AudioPlayer>>,
 ) {
-    let paused = *tutorial.get() == Tutorial::Open;
+    let paused = *overlay.get() != Overlay::Closed;
     for (mut settings, sink) in &mut audio {
         settings.paused = paused;
         if let Some(sink) = sink {

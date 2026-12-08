@@ -9,7 +9,7 @@ from fontTools.ttLib import TTFont
 
 
 FONT_DIR = Path(__file__).resolve().parents[1] / "i-cast-fireball/src/terminal/fonts"
-PRIMARY = set(range(0x20, 0x7F)) | set(map(ord, "←→∎─│╭╮╯╰"))
+PRIMARY = set(range(0x20, 0x7F)) | set(map(ord, "←→∎─│╭╮╯╰╱╲█░▒▓"))
 FALLBACK = set(map(ord, "‾⅃"))
 
 
