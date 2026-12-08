@@ -2,33 +2,37 @@ package edu.neumont.csc150.controller;
 
 import edu.neumont.csc150.model.Muffin;
 import edu.neumont.csc150.model.Player;
+import edu.neumont.csc150.model.SirHoly;
 import edu.neumont.csc150.model.colliders.HitBox;
 import edu.neumont.csc150.model.enums.SceneType;
 import edu.neumont.csc150.model.goblins.Goblin;
 import edu.neumont.csc150.model.misc.AudioPlayer;
 import edu.neumont.csc150.model.misc.Camera;
+import edu.neumont.csc150.model.misc.MinimapSnapshot;
 import edu.neumont.csc150.model.misc.SceneWrapper;
 import edu.neumont.csc150.model.misc.Vector3;
 import edu.neumont.csc150.model.projectiles.ProjectileManager;
 import edu.neumont.csc150.service.*;
+import javafx.geometry.Point2D;
 import javafx.scene.input.KeyCode;
 
-import java.util.LinkedHashSet;
-import java.util.LinkedList;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 
 public final class GameController implements OnSceneChange {
-    private Thread gameLoop;
     private final UserInput inputService;
     private final ConfigService configService;
     private final CollisionService collisionService;
     private final ProjectileManager projectileManager;
     private final SceneService sceneService;
     private final SoundService soundService;
-    private AudioPlayer music;
     private volatile static Player player;
     public volatile static Camera camera;
     private final SceneWrapper sceneWrapper = new SceneWrapper();
     private final AudioPlayer reviveSound;
+    private MinimapSnapshot.Level minimapLevel;
+    private volatile MinimapSnapshot minimapSnapshot;
 
     public GameController(
             Injectable userInput,
@@ -45,15 +49,15 @@ public final class GameController implements OnSceneChange {
         soundService = (SoundService) sound;
 
         sceneService.addOnSceneChange(this);
-        inputService.lockMouse = true;
+        inputService.setMouseLocked(true);
         reviveSound = soundService.create(
-                "assets/audio/sound effects/Revive.wav",
+                "assets/audio/sound effects/Revive.ogg",
                 false
         );
     }
 
     public void start() {
-        if (music != null) music.stop();
+        soundService.stopMusic();
 
         switch (sceneWrapper.scene) {
             case TITLE, INTERMISSION, FIREBALL_CUTSCENE -> {
@@ -66,10 +70,11 @@ public final class GameController implements OnSceneChange {
     }
 
     public void initializeLoop() {
-        gameLoop = new Thread(() -> {
+        Thread gameLoop = new Thread(() -> {
             while (!inputService.getKeyDown().contains(KeyCode.ESCAPE)) {
                 synchronized (this) {
                     update(sceneWrapper);
+                    if (minimapLevel != null) updateMinimap();
 
                     try {
                         this.wait(1000 / configService.framesPerSecond);
@@ -80,7 +85,7 @@ public final class GameController implements OnSceneChange {
                 }
             }
 
-            exit();
+            InitController.exit();
         });
 
         gameLoop.start();
@@ -108,8 +113,7 @@ public final class GameController implements OnSceneChange {
 
     // region Intro Cutscene
     private void startIntroCutscene() {
-        music = soundService.create("assets/audio/I Cast Fireball Intro.wav", false);
-        music.play();
+        soundService.playMusic("assets/audio/I Cast Fireball Intro.ogg", false);
     }
 
     private void updateIntroCutscene() {
@@ -128,31 +132,30 @@ public final class GameController implements OnSceneChange {
         player.rotation = 180;
 
         switch (scene) {
-            case FIRST_FLOOR, SECOND_FLOOR -> {
-                music = soundService.create("assets/audio/The Tower.wav", true);
-                music.play();
-            }
-            case BOSS_ROOM -> {
-                music = soundService.create("assets/audio/A Knoble Knight.wav", true);
-                music.play();
-            }
+            case FIRST_FLOOR, SECOND_FLOOR -> soundService.playMusic("assets/audio/The Tower.ogg", true);
+            case BOSS_ROOM -> soundService.playMusic("assets/audio/A Knoble Knight.ogg", true);
         }
 
         Map.loadLevel(scene);
+        List<List<Point2D>> walls = Map.getLevelWalls().stream()
+                .map(wall -> Arrays.stream(wall.getBoxCollider().getBottomFace())
+                        .map(GameController::mapPoint)
+                        .toList())
+                .toList();
+        minimapLevel = new MinimapSnapshot.Level(scene, walls);
+        updateMinimap();
     }
 
     private void updateGame() {
         if (player == null) return;
 
         player.update();
-        LinkedList<Goblin> goblinSnapshot = new LinkedList<>(Map.getGoblins());
-        for (Goblin goblin : goblinSnapshot) {
+        for (Goblin goblin : Map.getGoblins()) {
             if (player == null) break;
             goblin.update(player.getPosition());
         }
 
-        LinkedHashSet<Muffin> muffinSnapshot = new LinkedHashSet<>(Map.getMuffins());
-        for (Muffin muffin : muffinSnapshot) {
+        for (Muffin muffin : Map.getMuffins()) {
             if (player == null) break;
             muffin.update(player.getPosition());
         }
@@ -171,12 +174,36 @@ public final class GameController implements OnSceneChange {
     public static Player getPlayer() {
         return player;
     }
+
+    public MinimapSnapshot getMinimapSnapshot() {
+        return minimapSnapshot;
+    }
+
+    private void updateMinimap() {
+        List<MinimapSnapshot.Enemy> enemies = new ArrayList<>();
+        for (Goblin goblin : Map.getGoblins()) {
+            enemies.add(new MinimapSnapshot.Enemy(mapPoint(goblin.getPosition()), goblin.hasMuffin));
+        }
+        SirHoly boss = Map.getSirHoly();
+        if (boss != null) {
+            enemies.add(new MinimapSnapshot.Enemy(mapPoint(boss.getPosition()), false));
+        }
+
+        List<Point2D> muffins = Map.getMuffins().stream()
+                .map(muffin -> mapPoint(muffin.getPosition()))
+                .toList();
+        minimapSnapshot = new MinimapSnapshot(minimapLevel, mapPoint(player.getPosition()), player.rotation,
+                player.isHoldingMuffin(), List.copyOf(enemies), muffins);
+    }
+
+    private static Point2D mapPoint(Vector3 position) {
+        return new Point2D(position.x, position.z);
+    }
     // endregion
 
     // region Game Over
     private void startGameOver() {
-        music = soundService.create("assets/audio/Game Over.wav", true);
-        music.play();
+        soundService.playMusic("assets/audio/Game Over.ogg", true);
         player = null;
         camera = null;
     }
@@ -185,7 +212,7 @@ public final class GameController implements OnSceneChange {
         if (inputService.getKeyPressed() == KeyCode.ENTER.getChar().charAt(0))
             new Thread(() -> {
                 synchronized (this) {
-                    music.stop();
+                    soundService.stopMusic();
                     reviveSound.play();
 
                     try {
@@ -217,14 +244,11 @@ public final class GameController implements OnSceneChange {
     // endregion
 
     @Override
-    public void sceneChangeEvent(SceneType scene) {
+    public synchronized void sceneChangeEvent(SceneType scene) {
+        minimapLevel = null;
+        minimapSnapshot = null;
         sceneWrapper.scene = scene;
         Map.clearLevel();
         start();
-    }
-
-    private void exit() {
-        gameLoop.interrupt();
-        InitController.exit();
     }
 }

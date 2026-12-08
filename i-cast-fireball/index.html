@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <base data-trunk-public-url>
+    <link rel="icon" href="data:,">
+    <title>I Cast Fireball</title>
+    <link data-trunk rel="rust" data-wasm-opt="0" data-cargo-profile-release="web-release">
+    <link data-trunk rel="copy-dir" href="../assets">
+    <style>
+        html, body { margin: 0; width: 100%; height: 100%; background: #000; color: #fff; }
+        #terminal { display: block; width: 100%; height: 100%; outline: none; }
+        button { position: fixed; top: 50%; left: 50%; transform: translate(-50%,-50%); padding: .7em 1.3em; background: #000; color: #fff; border: 1px solid; font: 1rem monospace; cursor: pointer; }
+    </style>
+</head>
+<body>
+    <canvas id="terminal" tabindex="0" aria-label="I Cast Fireball terminal"></canvas>
+    <button id="play" disabled>Loading…</button>
+    <script>
+        const play = document.querySelector("#play");
+        const terminal = document.querySelector("#terminal");
+        window.addEventListener("TrunkApplicationStarted", () => {
+            play.textContent = "Play I Cast Fireball";
+            play.disabled = false;
+            play.focus();
+        }, { once: true });
+        play.addEventListener("click", () => {
+            play.remove();
+            terminal.focus();
+            window.wasmBindings.start_game();
+        }, { once: true });
+        terminal.addEventListener("contextmenu", event => event.preventDefault());
+    </script>
+</body>
+</html>

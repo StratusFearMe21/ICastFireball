@@ -1,10 +1,16 @@
 package edu.neumont.csc150.service;
 
 import edu.neumont.csc150.model.misc.Vector3;
+import javafx.animation.AnimationTimer;
+import javafx.application.Platform;
+import javafx.beans.value.ChangeListener;
+import javafx.geometry.Point2D;
+import javafx.scene.Cursor;
 import javafx.scene.Scene;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.robot.Robot;
+import javafx.stage.Window;
 
 import java.util.HashSet;
 import java.util.Set;
@@ -17,12 +23,24 @@ public class UserInput implements Injectable {
     private volatile MouseEvent leftMouse;
     private volatile MouseEvent middleMouse;
     private volatile MouseEvent rightMouse;
-    private volatile Vector3 mousePosition = Vector3.zero();
-    public volatile boolean lockMouse = false;
-    private volatile boolean resetMouse = false;
+    private Vector3 mouseMovement = Vector3.zero();
+    private boolean lockMouse;
+    private boolean mouseCaptureActive;
+    private Point2D lastMousePosition;
     private Robot robot;
+    private Cursor previousCursor;
 
     private final Scene scene;
+    private final boolean waylandSession = "Linux".equalsIgnoreCase(System.getProperty("os.name"))
+            && ("wayland".equalsIgnoreCase(System.getenv("XDG_SESSION_TYPE"))
+                    || !System.getenv().getOrDefault("WAYLAND_DISPLAY", "").isBlank());
+    private final ChangeListener<Boolean> focusListener = (observable, wasFocused, focused) -> updateMouseLock();
+    private final AnimationTimer mouseTimer = new AnimationTimer() {
+        @Override
+        public void handle(long now) {
+            sampleMouseMovement();
+        }
+    };
 
     public UserInput(Scene scene) {
         this.scene = scene;
@@ -30,13 +48,23 @@ public class UserInput implements Injectable {
 
     @Override
     public void startService() {
+        robot = new Robot();
         startKeyboardService();
         startMouseService();
-        robot = new Robot();
+        scene.getWindow().focusedProperty().addListener(focusListener);
+        updateMouseLock();
     }
 
     @Override
-    public void stopService() {}
+    public void stopService() {
+        if (!Platform.isFxApplicationThread()) {
+            Platform.runLater(this::stopService);
+            return;
+        }
+
+        scene.getWindow().focusedProperty().removeListener(focusListener);
+        setMouseLocked(false);
+    }
 
     private void startMouseService() {
         scene.setOnMousePressed((event) -> {
@@ -54,28 +82,68 @@ public class UserInput implements Injectable {
                 case SECONDARY -> rightMouse = event;
             }
         });
-
-        scene.setOnMouseMoved((event) -> {
-            int widthCenter = (int)(scene.getWidth() / 2.0);
-            int heightCenter = (int)(scene.getHeight() / 2.0);
-
-            mousePosition = new Vector3(
-                    (int)(event.getX() - widthCenter),
-                    (int)(event.getY() - heightCenter),
-                    0
-            );
-
-            if (lockMouse && resetMouse) {
-                double centerX = scene.getWindow().getX() + scene.getWindow().getWidth() / 2.0;
-                double centerY = scene.getWindow().getY() + scene.getWindow().getHeight() / 2.0;
-                robot.mouseMove(centerX, centerY);
-                resetMouse = false;
-            }
-        });
     }
 
-    public synchronized boolean mouseLocked() {
-        return lockMouse;
+    public void setMouseLocked(boolean locked) {
+        lockMouse = locked;
+        updateMouseLock();
+    }
+
+    private void updateMouseLock() {
+        boolean captureMouse = lockMouse && scene.getWindow().isFocused();
+        if (captureMouse == mouseCaptureActive) return;
+        mouseCaptureActive = captureMouse;
+
+        if (captureMouse) {
+            if (waylandSession) {
+                previousCursor = scene.getCursor();
+                // XWayland can lock the pointer to the focused surface when a hidden cursor is warped.
+                scene.setCursor(Cursor.NONE);
+            }
+            mouseTimer.start();
+        } else {
+            mouseTimer.stop();
+            if (waylandSession) {
+                scene.setCursor(previousCursor);
+            }
+            lastMousePosition = null;
+            synchronized (this) {
+                mouseMovement = Vector3.zero();
+                leftMouse = null;
+                middleMouse = null;
+                rightMouse = null;
+            }
+        }
+    }
+
+    private void sampleMouseMovement() {
+        Window window = scene.getWindow();
+        double left = window.getX() + scene.getX();
+        double top = window.getY() + scene.getY();
+        double width = scene.getWidth();
+        double height = scene.getHeight();
+        Point2D pointer = robot.getMousePosition();
+        if (pointer.getX() < left || pointer.getX() >= left + width
+                || pointer.getY() < top || pointer.getY() >= top + height) {
+            lastMousePosition = null;
+            return;
+        }
+
+        if (lastMousePosition != null) {
+            Point2D movement = pointer.subtract(lastMousePosition);
+            synchronized (this) {
+                mouseMovement.x += (float) movement.getX();
+                mouseMovement.y += (float) movement.getY();
+            }
+        }
+
+        Point2D center = new Point2D(Math.round(left + width / 2), Math.round(top + height / 2));
+        if (lastMousePosition == null || !pointer.equals(center)) {
+            robot.mouseMove(center);
+            // If the compositor declines the warp, keep measuring from the real position.
+            pointer = robot.getMousePosition();
+        }
+        lastMousePosition = pointer;
     }
 
     public synchronized MouseEvent getLeftMouse() {
@@ -91,11 +159,9 @@ public class UserInput implements Injectable {
     }
 
     public synchronized Vector3 getMouseMovement() {
-        if (resetMouse) return Vector3.zero();
-
-        Vector3 mouse = new Vector3(mousePosition);
-        resetMouse = true;
-        return mouse;
+        Vector3 movement = mouseMovement;
+        mouseMovement = Vector3.zero();
+        return movement;
     }
 
     private synchronized void startKeyboardService() {

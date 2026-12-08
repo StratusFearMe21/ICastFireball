@@ -2,7 +2,7 @@ package edu.neumont.csc150.service;
 
 import edu.neumont.csc150.model.enums.SceneType;
 
-import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.Set;
 
 public class SceneService implements Injectable {
@@ -11,7 +11,8 @@ public class SceneService implements Injectable {
     private SceneType previousScene;
 
     public void startService() {
-        triggerUpdatesOn = new HashSet<>();
+        // The game controller registers first so it can load each scene before rendering starts.
+        triggerUpdatesOn = new LinkedHashSet<>();
     }
 
     public void stopService() {
@@ -19,7 +20,11 @@ public class SceneService implements Injectable {
     }
 
     public void changeScene(SceneType loadScene) {
-        previousScene = scene;
+        changeScene(loadScene, scene);
+    }
+
+    public void changeScene(SceneType loadScene, SceneType fromScene) {
+        previousScene = fromScene;
         scene = loadScene;
         for (OnSceneChange trigger : triggerUpdatesOn)
             trigger.sceneChangeEvent(scene);

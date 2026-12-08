@@ -62,23 +62,23 @@ public class SirHoly implements CollisionEvent {
         moveTo = STARTING_POSITION;
 
         arrowShotSound = soundService.create(
-                "assets/audio/sound effects/Arrow Shot.wav",
+                "assets/audio/sound effects/Arrow Shot.ogg",
                 false
         );
         arrowShotSound.setVolume(0.9f);
         hitSound = soundService.create(
-                "assets/audio/sound effects/Knight Hit.wav",
+                "assets/audio/sound effects/Knight Hit.ogg",
                 false
         );
         hitSound.setVolume(0.9f);
 
         soundService.create(
-                "assets/audio/knight/Why In My Castle.wav",
+                "assets/audio/knight/Why In My Castle.ogg",
                 false
         ).play();
 
         itsNotSerious = soundService.create(
-                "assets/audio/knight/Bro It's Not That Serious.wav",
+                "assets/audio/knight/Bro It's Not That Serious.ogg",
                 false
         );
     }

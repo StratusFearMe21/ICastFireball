@@ -1,17 +1,17 @@
 package edu.neumont.csc150.controller;
 
+import edu.neumont.csc150.model.Player;
 import edu.neumont.csc150.model.enums.SceneType;
 import edu.neumont.csc150.model.misc.AudioPlayer;
 import edu.neumont.csc150.model.misc.Camera;
 import edu.neumont.csc150.model.misc.Color;
-import edu.neumont.csc150.model.misc.SceneWrapper;
 import edu.neumont.csc150.service.*;
 import edu.neumont.csc150.view.Console;
 import edu.neumont.csc150.view.Overlay;
 import edu.neumont.csc150.view.SceneRenderer;
 import javafx.scene.input.KeyCode;
 
-import java.util.Arrays;
+import java.util.concurrent.TimeUnit;
 
 public final class RenderController implements OnSceneChange {
     private Thread renderThread;
@@ -21,9 +21,7 @@ public final class RenderController implements OnSceneChange {
     private final SceneService sceneService;
     private final UserInput inputService;
     private final SoundService soundService;
-    private boolean shutdownThread = false;
-    private final SceneWrapper sceneWrapper = new SceneWrapper();
-    public static boolean[] workersFinished;
+    private volatile SceneType scene;
 
     // region Cutscene
     private Thread cutsceneThread;
@@ -50,7 +48,6 @@ public final class RenderController implements OnSceneChange {
             Injectable input,
             Injectable sound
     ) {
-        GameController.camera = new Camera(config);
         configService = (ConfigService) config;
         sceneService = (SceneService) scene;
         inputService = (UserInput) input;
@@ -58,54 +55,51 @@ public final class RenderController implements OnSceneChange {
         sceneService.addOnSceneChange(this);
         renderer = new SceneRenderer(configService.screenWidth, configService.screenHeight, color, collision, config);
         overlay = new Overlay(color, config);
-        workersFinished = new boolean[configService.sceneWorkerThreadCount];
 
         youThoughtYouCouldBeatMe = soundService.create(
-                "assets/audio/end cutscene/You Thought You Could Beat Me.wav",
+                "assets/audio/end cutscene/You Thought You Could Beat Me.ogg",
                 false
         );
 
         iCastFireball = soundService.create(
-                "assets/audio/end cutscene/I Cast Fireball.wav",
+                "assets/audio/end cutscene/I Cast Fireball.ogg",
                 false
         );
 
         explosionSound = soundService.create(
-                "assets/audio/end cutscene/Explosion.wav",
+                "assets/audio/end cutscene/Explosion.ogg",
                 false
         );
     }
 
     public void startRendering() {
         renderThread = new Thread(() -> {
-            synchronized (this) {
-                while (!shutdownThread) {
-                    if (frameRendered()) {
-                        drawOverlay(sceneWrapper);
-                        renderer.endDrawing();
-                        renderer.clearBackground(new Color(Console.TextColor.WHITE), (byte) 0);
-                        Arrays.fill(workersFinished, false);
-                    }
+            long frameInterval = TimeUnit.SECONDS.toNanos(1) / configService.framesPerSecond;
+            Color background = new Color(Console.TextColor.WHITE);
 
-                    try {
-                        this.wait(1000 / configService.framesPerSecond);
-                    } catch (InterruptedException e) {
-                        Thread.currentThread().interrupt();
-                        throw new RuntimeException(e);
-                    }
+            try {
+                while (!Thread.currentThread().isInterrupted()) {
+                    long frameStart = System.nanoTime();
+                    renderer.clearBackground(background, (byte) 0);
+                    drawScene(scene);
+                    renderer.endDrawing();
+
+                    long remaining = frameInterval - (System.nanoTime() - frameStart);
+                    if (remaining > 0) TimeUnit.NANOSECONDS.sleep(remaining);
                 }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            } finally {
+                renderer.close();
             }
-        });
+        }, "Terminal renderer");
 
-        renderer.initializeWorkerThreads(workersFinished);
         renderThread.start();
     }
 
     @Override
     public void sceneChangeEvent(SceneType scene) {
-        renderer.clearBackground(new Color(Console.TextColor.WHITE), (byte) 0);
-        renderer.endDrawing();
-        sceneWrapper.scene = scene;
+        stopCutscene();
 
         if (scene == SceneType.INTRO_CUTSCENE) {
             cutsceneImages = new String[]{
@@ -118,10 +112,7 @@ public final class RenderController implements OnSceneChange {
             cutsceneText = "The flowers, trees,\nand that sea breeze.";
 
             startIntroCutscene();
-            return;
-        } else stopCutscene();
-
-        if (scene == SceneType.GAME_OVER) {
+        } else if (scene == SceneType.GAME_OVER) {
             cutsceneImages = new String[]{
                     "file:assets/images/game over/Game Over 1.png",
                     "file:assets/images/game over/Game Over 2.png"
@@ -134,10 +125,7 @@ public final class RenderController implements OnSceneChange {
             imageYSpeed = -0.1f;
             cutsceneText = "'Enter' to Reclaim the Muffins";
             cutsceneImageDisplayed = cutsceneImages[0];
-            return;
-        }
-
-        if (scene == SceneType.FIREBALL_CUTSCENE) {
+        } else if (scene == SceneType.FIREBALL_CUTSCENE) {
             cutsceneImages = new String[]{
                     "file:assets/images/ending/End Cutscene Knight.png",
                     "file:assets/images/ending/End Cutscene Wizard1.png",
@@ -146,16 +134,23 @@ public final class RenderController implements OnSceneChange {
             };
 
             startFireballCutscene();
-        } else stopCutscene();
+        }
+
+        this.scene = scene;
     }
 
     public void stopRendering() {
-        shutdownThread = true;
-        renderer.shutdownPool();
+        stopCutscene();
+        renderThread.interrupt();
+        try {
+            renderThread.join();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
-    private void drawOverlay(SceneWrapper wrapper) {
-        switch (wrapper.scene) {
+    private void drawScene(SceneType scene) {
+        switch (scene) {
             case TITLE -> {
                 overlay.titleScreen();
                 overlay.displayText(
@@ -165,14 +160,23 @@ public final class RenderController implements OnSceneChange {
                 );
             }
             case INTRO_CUTSCENE, FIREBALL_CUTSCENE -> {
-                overlay.displayImage(imageXPosition, imageYPosition, 2, 1, cutsceneImageDisplayed);
-                overlay.displayText(textXPosition, textYPosition, cutsceneText);
-                imageYPosition += imageYSpeed * ConfigService.getDeltaTime();
+                synchronized (this) {
+                    overlay.displayImage(imageXPosition, imageYPosition, 2, 1, cutsceneImageDisplayed);
+                    overlay.displayText(textXPosition, textYPosition, cutsceneText);
+                    imageYPosition += imageYSpeed * ConfigService.getDeltaTime();
+
+                    if (fillColor != null)
+                        renderer.clearBackground(fillColor, (byte) 12);
+                }
             }
             case FIRST_FLOOR, SECOND_FLOOR, GALLERY, BOSS_ROOM -> {
-                if (GameController.getPlayer() == null) break;
-                overlay.drawHealth(0.25f, 0.75f, GameController.getPlayer().remainingHealth());
-                overlay.displayImage(0.5f, 0.5f, 2, 1, GameController.getPlayer().getHandState());
+                Camera camera = GameController.camera;
+                Player player = GameController.getPlayer();
+                if (camera == null || player == null) break;
+
+                renderer.drawWorld(camera);
+                overlay.drawHealth(0.25f, 0.75f, player.remainingHealth());
+                overlay.displayImage(0.5f, 0.5f, 2, 1, player.getHandState());
             }
             case GAME_OVER -> {
                 overlay.displayImage(imageXPosition, imageYPosition, 2, 1, cutsceneImageDisplayed);
@@ -204,25 +208,21 @@ public final class RenderController implements OnSceneChange {
 
                 overlay.displayText(textXPosition, textYPosition, cutsceneText);
             }
-            default -> throw new IllegalStateException("Unexpected value: " + wrapper.scene);
+            default -> throw new IllegalStateException("Unexpected value: " + scene);
         }
-
-        if (fillColor != null)
-            renderer.clearBackground(fillColor, (byte) 12);
     }
 
     // region Intro Cutscene
     private void startIntroCutscene() {
+        imageXPosition = 0.4f;
+        imageYPosition = -0.25f;
+        imageYSpeed = 0.1f;
+        textXPosition = configService.screenWidth - 25;
+        textYPosition = configService.screenHeight / 2;
+
         cutsceneThread = new Thread(() -> {
             synchronized (this) {
                 try {
-                    imageXPosition = 0.4f;
-                    imageYPosition = -0.25f;
-                    imageYSpeed = 0.1f;
-                    textXPosition = configService.screenWidth - 25;
-                    textYPosition = configService.screenHeight / 2;
-                    cutsceneImageDisplayed = cutsceneImages[0];
-
                     this.wait(8000);
 
                     cutsceneText = "Another magical,\npeaceful day in Wizcomb.";
@@ -324,13 +324,5 @@ public final class RenderController implements OnSceneChange {
     private void stopCutscene() {
         if (cutsceneThread != null && !cutsceneThread.isInterrupted())
             cutsceneThread.interrupt();
-    }
-
-    private boolean frameRendered() {
-        for (boolean finished : workersFinished) {
-            if (!finished) return false;
-        }
-
-        return true;
     }
 }

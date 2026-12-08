@@ -1,0 +1,44 @@
+[package]
+name = "i-cast-fireball"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+avian3d = { version = "0.7", default-features = false, features = ["3d", "parry-f32"] }
+bevy = { version = "0.19.1", default-features = false, features = ["bevy_state", "bevy_asset", "bevy_audio", "vorbis", "bevy_image", "png", "jpeg"] }
+bevy_ratatui = { path = "../../../PersonalProjects/bevy_ratatui", default-features = false, features = ["windowed"] }
+ratatui = { version = "0.30.1", default-features = false }
+fastrand = "2"
+fearless_simd = "1.3.0"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+fastrand = { version = "2", features = ["js"] }
+getrandom = { version = "0.4", features = ["wasm_js"] }
+wasm-bindgen = "0.2"
+
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.dev]
+opt-level = 1
+debug = 1
+
+# Match the windowed backend's workaround for objc2 debug assertions on macOS Tahoe.
+[profile.dev.package.objc2]
+debug-assertions = false
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
+
+[profile.web-release]
+inherits = "release"
+strip = false
+
+[patch.crates-io]
+ratatui = { git = "https://github.com/StratusFearMe21/ratatui", branch = "canvas-line-runs" }
+ratatui-core = { git = "https://github.com/StratusFearMe21/ratatui", branch = "canvas-line-runs" }
+ratatui-widgets = { git = "https://github.com/StratusFearMe21/ratatui", branch = "canvas-line-runs" }
+ratatui-crossterm = { git = "https://github.com/StratusFearMe21/ratatui", branch = "canvas-line-runs" }
+ratatui-termwiz = { git = "https://github.com/StratusFearMe21/ratatui", branch = "canvas-line-runs" }

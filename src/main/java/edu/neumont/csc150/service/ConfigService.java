@@ -6,7 +6,6 @@ public class ConfigService implements Injectable {
     public final int screenHeight;
     public final float brightness;
     public final float fixedDeltaTime;
-    public final byte sceneWorkerThreadCount;
     private static float deltaTime;
     private long previousFrameMs = System.currentTimeMillis();
 
@@ -16,7 +15,6 @@ public class ConfigService implements Injectable {
         screenHeight = 40;
         brightness = 1.35f;
         fixedDeltaTime = 1.0f / framesPerSecond;
-        sceneWorkerThreadCount = 16;
         deltaTime = fixedDeltaTime;
     }
 

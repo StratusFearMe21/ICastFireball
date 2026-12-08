@@ -1,5 +1,6 @@
 package edu.neumont.csc150.model.misc;
 
+import javax.sound.sampled.AudioFormat;
 import javax.sound.sampled.AudioInputStream;
 import javax.sound.sampled.AudioSystem;
 import javax.sound.sampled.Clip;
@@ -7,18 +8,27 @@ import javax.sound.sampled.FloatControl;
 import java.io.File;
 
 public class AudioPlayer {
-    private AudioInputStream audioStream;
-    private Clip clip;
+    private final Clip clip;
 
     public AudioPlayer(String filePath) {
-        try {
-            audioStream = AudioSystem.getAudioInputStream(new File(filePath).getAbsoluteFile());
+        try (AudioInputStream encoded = AudioSystem.getAudioInputStream(new File(filePath));
+             AudioInputStream decoded = decode(encoded)) {
             clip = AudioSystem.getClip();
-            clip.open(audioStream);
+            try {
+                clip.open(decoded);
+            } catch (Exception e) {
+                clip.close();
+                throw e;
+            }
         } catch (Exception e) {
-            System.out.println("Error while using AudioStream");
-            throw new RuntimeException(e);
+            throw new RuntimeException("Could not open audio file " + filePath, e);
         }
+    }
+
+    static AudioInputStream decode(AudioInputStream encoded) {
+        AudioFormat format = encoded.getFormat();
+        AudioFormat pcm = new AudioFormat(format.getSampleRate(), 16, format.getChannels(), true, false);
+        return AudioSystem.getAudioInputStream(pcm, encoded);
     }
 
     public void play() {

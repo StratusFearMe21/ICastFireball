@@ -1,0 +1,18 @@
+# Container image reference, including a tag or digest.
+image: "docker.io/library/i-cast-fireball-web:latest"
+# An imageDigest pins the image to a SHA-256 manifest digest.
+imageDigest: "sha256:d0a55adc12090c844b9a9fc9ad30abae2b701881e4a5dd093da5e2670f389de8"
+# Use the image already loaded on the node when available.
+imagePullPolicy: IfNotPresent
+imagePullSecrets: []
+
+httpRoute:
+  parentRef:
+    name: "gateway"
+    # Defaults to the release namespace.
+    namespace: "gateway"
+    # Name of the Gateway listener.
+    sectionName: "icastfireball-https"
+  # Leave empty to use the listener's hostname matching.
+  hostnames:
+    - icastfireball.fun

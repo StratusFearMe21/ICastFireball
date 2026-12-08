@@ -54,7 +54,7 @@ public sealed abstract class Goblin implements CollisionEvent permits GoblinPala
         this.health = health;
         setPosition(position);
         deathSound = soundService.create(
-                "assets/audio/sound effects/Goblin Death.wav",
+                "assets/audio/sound effects/Goblin Death.ogg",
                 false
         );
         deathSound.setVolume(0.75f);

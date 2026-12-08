@@ -31,6 +31,12 @@
             <version>3.30.6</version>
             <scope>compile</scope>
         </dependency>
+        <dependency>
+            <groupId>com.tianscar.javasound</groupId>
+            <artifactId>javasound-vorbis</artifactId>
+            <version>2.1.0</version>
+            <scope>runtime</scope>
+        </dependency>
     </dependencies>
     <build>
         <plugins>

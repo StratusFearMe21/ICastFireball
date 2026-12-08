@@ -1,0 +1,48 @@
+FROM alpine:3.22 AS compress
+
+RUN apk add --no-cache binaryen brotli gzip openssl
+
+WORKDIR /public
+COPY dist/web/ ./
+
+# Trunk puts the original WASM's SHA-384 in the preload link.
+# Refresh it before compressing the page and the optimized module.
+RUN set -eu; \
+    sri() { openssl dgst -sha384 -binary "$1" | openssl base64 -A; }; \
+    for wasm in *.wasm; do \
+        original=$(sri "$wasm"); \
+        wasm-opt \
+            -O3 \
+            --enable-simd \
+            --enable-bulk-memory \
+            --enable-reference-types \
+            --enable-multivalue \
+            --enable-mutable-globals \
+            --enable-sign-ext \
+            --enable-nontrapping-float-to-int \
+            --strip-debug \
+            --strip-dwarf \
+            "$wasm" -o "$wasm"; \
+        optimized=$(sri "$wasm"); \
+        sed -i "s|sha384-$original|sha384-$optimized|g" index.html; \
+    done
+
+RUN find . -type f \( \
+        -name '*.html' -o \
+        -name '*.wasm' -o \
+        -name '*.js' -o \
+        -name '*.svg' -o \
+        -name '*.txt' -o \
+        -name '*.ldtk' -o \
+        -name '*.mid' \
+    \) -exec sh -ec 'for file do gzip -k -9 "$file"; brotli -k -q 11 "$file"; done' sh {} +
+
+FROM ghcr.io/static-web-server/static-web-server:2.44.3-alpine
+
+ENV SERVER_PORT=8080 \
+    SERVER_ROOT=/home/sws/public \
+    SERVER_CONFIG_FILE=/home/sws/sws.toml \
+    SERVER_COMPRESSION_STATIC=true
+
+COPY sws.toml /home/sws/sws.toml
+COPY --from=compress --chown=sws:sws /public/ /home/sws/public/theog/

@@ -1,0 +1,5 @@
+apiVersion: v2
+name: i-cast-fireball-web
+description: Serve the I Cast Fireball web build through a Gateway listener
+type: application
+version: 0.1.0

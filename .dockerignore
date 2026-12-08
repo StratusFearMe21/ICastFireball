@@ -1,0 +1,5 @@
+**
+!assets/**
+!i-cast-fireball/Cargo.toml
+!i-cast-fireball/Cargo.lock
+!i-cast-fireball/src/**

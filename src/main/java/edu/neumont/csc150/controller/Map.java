@@ -258,7 +258,9 @@ public final class Map {
     }
 
     public static List<Goblin> getGoblins() {
-        return goblins;
+        synchronized (goblins) {
+            return List.copyOf(goblins);
+        }
     }
 
     public static void removeGoblin(Goblin goblin) {
@@ -277,11 +279,15 @@ public final class Map {
     }
 
     public static void addMuffin(Muffin muffin) {
-        muffins.add(muffin);
+        synchronized (muffins) {
+            muffins.add(muffin);
+        }
     }
 
     public static Set<Muffin> getMuffins() {
-        return muffins;
+        synchronized (muffins) {
+            return new LinkedHashSet<>(muffins);
+        }
     }
 
     public static void removeMuffin(Muffin muffin) {
@@ -295,6 +301,10 @@ public final class Map {
         quadtree.retrieve(foundWalls, checkOn);
 
         return foundWalls;
+    }
+
+    static List<Wall> getLevelWalls() {
+        return List.of(walls);
     }
 
     public static HitBox[] getTriggerColliders() {

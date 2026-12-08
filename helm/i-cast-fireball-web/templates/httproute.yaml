@@ -1,0 +1,26 @@
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ .Release.Name | quote }}
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- include "i-cast-fireball-web.selectorLabels" . | nindent 4 }}
+spec:
+  parentRefs:
+    - name: {{ required "Set httpRoute.parentRef.name to the Gateway name" .Values.httpRoute.parentRef.name | quote }}
+      {{- with .Values.httpRoute.parentRef.namespace }}
+      namespace: {{ . | quote }}
+      {{- end }}
+      sectionName: {{ required "Set httpRoute.parentRef.sectionName to the Gateway listener name" .Values.httpRoute.parentRef.sectionName | quote }}
+  {{- with .Values.httpRoute.hostnames }}
+  hostnames:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /theog
+      backendRefs:
+        - name: {{ .Release.Name | quote }}
+          port: 80

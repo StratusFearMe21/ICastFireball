@@ -1,0 +1,465 @@
+use super::*;
+use crate::{
+    collision::{Wall, Walls, wall_contact},
+    combat::{Attack, Muffin, spawn_attack},
+    enemies::{Enemy, EnemyKind, spawn_enemy},
+    player::{Vitals, Wizard},
+    scene::{Floor, Scene, SceneClock, Tutorial},
+};
+use bevy::{
+    input::{
+        ButtonState, InputPlugin,
+        keyboard::{Key, KeyboardInput},
+    },
+    state::app::StatesPlugin,
+    time::TimeUpdateStrategy,
+};
+
+fn ticks(app: &mut App, count: usize) {
+    for _ in 0..count {
+        app.update();
+    }
+}
+
+pub(super) fn send_key(app: &mut App, key_code: KeyCode, state: ButtonState) {
+    app.world_mut().write_message(KeyboardInput {
+        key_code,
+        logical_key: Key::Enter,
+        state,
+        text: None,
+        repeat: false,
+        window: Entity::PLACEHOLDER,
+    });
+}
+
+fn key(app: &mut App, key_code: KeyCode, state: ButtonState) {
+    send_key(app, key_code, state);
+    app.update();
+}
+
+pub(super) fn enter(app: &mut App) {
+    key(app, KeyCode::Enter, ButtonState::Pressed);
+    key(app, KeyCode::Enter, ButtonState::Released);
+}
+
+fn scene(app: &App) -> Scene {
+    *app.world().resource::<State<Scene>>().get()
+}
+
+pub(super) fn game_app() -> App {
+    let mut app = App::new();
+    app.add_plugins((
+        MinimalPlugins,
+        TransformPlugin,
+        InputPlugin,
+        StatesPlugin,
+        GamePlugin,
+    ))
+    .insert_resource(TimeUpdateStrategy::FixedTimesteps(1));
+    app
+}
+
+fn enter_floor(floor: Floor) -> App {
+    let mut app = game_app();
+    app.finish();
+    app.cleanup();
+    ticks(&mut app, 2);
+    *app.world_mut().resource_mut::<Floor>() = floor;
+    for expected in [Scene::Intro, Scene::Intermission, Scene::Playing] {
+        enter(&mut app);
+        assert_eq!(scene(&app), expected);
+    }
+    ticks(&mut app, 2);
+    app
+}
+
+fn player_pos(app: &mut App) -> Vec3 {
+    let world = app.world_mut();
+    world
+        .query_filtered::<&Position, With<Wizard>>()
+        .single(world)
+        .unwrap()
+        .0
+}
+
+fn attack_at(app: &mut App, attack: Attack, pos: Vec3) {
+    let world = app.world_mut();
+    spawn_attack(&mut world.commands(), attack, pos, Vec3::Z);
+    world.flush();
+}
+
+#[test]
+fn tutorial_opens_from_the_title_and_closes_with_either_key() {
+    let mut app = game_app();
+    app.finish();
+    app.cleanup();
+    app.update();
+
+    for close in [KeyCode::Escape, KeyCode::KeyT] {
+        key(&mut app, KeyCode::KeyT, ButtonState::Pressed);
+        ticks(&mut app, 3);
+        assert_eq!(
+            *app.world().resource::<State<Tutorial>>().get(),
+            Tutorial::Open
+        );
+        key(&mut app, KeyCode::KeyT, ButtonState::Released);
+        enter(&mut app);
+        assert_eq!(scene(&app), Scene::Title);
+
+        key(&mut app, close, ButtonState::Pressed);
+        key(&mut app, close, ButtonState::Released);
+        assert_eq!(
+            *app.world().resource::<State<Tutorial>>().get(),
+            Tutorial::Closed
+        );
+        assert_eq!(scene(&app), Scene::Title);
+        assert!(app.should_exit().is_none());
+    }
+    enter(&mut app);
+    assert_eq!(scene(&app), Scene::Intro);
+}
+
+#[test]
+fn tutorial_pauses_and_restores_the_current_floor() {
+    let mut app = enter_floor(Floor::Second);
+    app.world_mut().resource_mut::<Vitals>().health = 2.0;
+    key(&mut app, KeyCode::KeyT, ButtonState::Pressed);
+    key(&mut app, KeyCode::KeyT, ButtonState::Released);
+    assert_eq!(
+        *app.world().resource::<State<Tutorial>>().get(),
+        Tutorial::Open
+    );
+    let pos = player_pos(&mut app);
+    let clock = app.world().resource::<SceneClock>().0;
+    let fixed = app.world().resource::<Time<Fixed>>().elapsed();
+
+    key(&mut app, KeyCode::KeyW, ButtonState::Pressed);
+    ticks(&mut app, 30);
+    key(&mut app, KeyCode::KeyW, ButtonState::Released);
+    assert_eq!(player_pos(&mut app), pos);
+    assert_eq!(app.world().resource::<SceneClock>().0, clock);
+    assert_eq!(app.world().resource::<Time<Fixed>>().elapsed(), fixed);
+
+    key(&mut app, KeyCode::Escape, ButtonState::Pressed);
+    key(&mut app, KeyCode::Escape, ButtonState::Released);
+    assert_eq!(
+        *app.world().resource::<State<Tutorial>>().get(),
+        Tutorial::Closed
+    );
+    assert_eq!(scene(&app), Scene::Playing);
+    assert!(app.should_exit().is_none());
+    assert_eq!(*app.world().resource::<Floor>(), Floor::Second);
+    assert_eq!(app.world().resource::<Vitals>().health, 2.0);
+
+    key(&mut app, KeyCode::KeyW, ButtonState::Pressed);
+    ticks(&mut app, 8);
+    assert!(player_pos(&mut app).z > pos.z);
+}
+
+#[test]
+fn movement_cast_pickup_and_jump_use_the_fixed_physics_world() {
+    let mut app = enter_floor(Floor::First);
+    {
+        let world = app.world_mut();
+        spawn_enemy(
+            &mut world.commands(),
+            EnemyKind::Ranger,
+            Vec2::new(0.0, 3.0),
+            true,
+        );
+        world.flush();
+    }
+    key(&mut app, KeyCode::KeyF, ButtonState::Pressed);
+    key(&mut app, KeyCode::KeyF, ButtonState::Released);
+    ticks(&mut app, 18);
+    let world = app.world_mut();
+    assert_eq!(
+        world.query::<&Muffin>().iter(world).count(),
+        1,
+        "a firebolt must hit the muffin carrier"
+    );
+    key(&mut app, KeyCode::KeyW, ButtonState::Pressed);
+    ticks(&mut app, 28);
+    key(&mut app, KeyCode::KeyW, ButtonState::Released);
+    assert!((1.3..1.6).contains(&player_pos(&mut app).z));
+    assert!(app.world().resource::<Vitals>().muffin);
+    app.world_mut().resource_mut::<Vitals>().health = 1.0;
+    key(&mut app, KeyCode::KeyR, ButtonState::Pressed);
+    assert_eq!(app.world().resource::<Vitals>().health, 5.0);
+    assert!(!app.world().resource::<Vitals>().muffin);
+
+    key(&mut app, KeyCode::KeyD, ButtonState::Pressed);
+    ticks(&mut app, 100);
+    key(&mut app, KeyCode::KeyD, ButtonState::Released);
+    assert!(
+        (-3.3..-3.1).contains(&player_pos(&mut app).x),
+        "wall must stop strafing"
+    );
+    let start = player_pos(&mut app);
+    key(&mut app, KeyCode::Space, ButtonState::Pressed);
+    attack_at(&mut app, Attack::Slash, start);
+    ticks(&mut app, 33);
+    assert!((1.80..1.82).contains(&(player_pos(&mut app).y - start.y)));
+    ticks(&mut app, 37);
+    let landed = player_pos(&mut app);
+    assert!((landed.y - start.y).abs() < 0.02);
+    assert_eq!(app.world().resource::<Vitals>().health, 5.0);
+    assert!((8.7..9.4).contains(&(landed.z - start.z)));
+    let world = app.world_mut();
+    assert!(!world.query::<&Wizard>().single(world).unwrap().airborne());
+}
+
+#[test]
+fn both_floors_gallery_and_knights_last_stand() {
+    let mut app = enter_floor(Floor::First);
+    for (count, next_floor) in [(9, Floor::Second), (11, Floor::Gallery)] {
+        let world = app.world_mut();
+        assert_eq!(world.query::<&Enemy>().iter(world).count(), count);
+        assert_eq!(
+            world
+                .query::<&Enemy>()
+                .iter(world)
+                .filter(|e| e.carrier)
+                .count(),
+            1
+        );
+        for _ in 0..2 {
+            let world = app.world_mut();
+            let positions: Vec<_> = world
+                .query_filtered::<&Position, With<Enemy>>()
+                .iter(world)
+                .map(|p| p.0)
+                .collect();
+            for pos in positions {
+                attack_at(&mut app, Attack::Firebolt, pos);
+            }
+            ticks(&mut app, 46);
+        }
+        ticks(&mut app, 122);
+        assert_eq!(scene(&app), Scene::Intermission);
+        assert_eq!(*app.world().resource::<Floor>(), next_floor);
+        enter(&mut app);
+    }
+    key(&mut app, KeyCode::KeyE, ButtonState::Pressed);
+    ticks(&mut app, 3);
+    assert_eq!(
+        scene(&app),
+        Scene::Playing,
+        "E must require contact with the gallery archway"
+    );
+    key(&mut app, KeyCode::KeyW, ButtonState::Pressed);
+    ticks(&mut app, 190);
+    assert_eq!(scene(&app), Scene::Intermission);
+    assert_eq!(*app.world().resource::<Floor>(), Floor::Boss);
+    key(&mut app, KeyCode::KeyW, ButtonState::Released);
+    enter(&mut app);
+    for expected_health in [6, 5, 4, 3, 2, 1, 0] {
+        let world = app.world_mut();
+        let pos = world
+            .query_filtered::<&Position, With<Enemy>>()
+            .single(world)
+            .unwrap()
+            .0;
+        attack_at(&mut app, Attack::Firebolt, pos);
+        ticks(&mut app, 2);
+        let world = app.world_mut();
+        assert_eq!(
+            world.query::<&Enemy>().single(world).unwrap().health,
+            expected_health
+        );
+    }
+    assert_eq!(scene(&app), Scene::Playing);
+    // The first volley follows the knight's two-second walk and jump.
+    ticks(&mut app, 217);
+    let world = app.world_mut();
+    assert_eq!(
+        world
+            .query::<&Attack>()
+            .iter(world)
+            .filter(|&&attack| attack == Attack::Arrow)
+            .count(),
+        15
+    );
+    world.resource_mut::<Vitals>().health = 0.4;
+    let pos = player_pos(&mut app);
+    attack_at(&mut app, Attack::Arrow, pos);
+    ticks(&mut app, 3);
+    assert_eq!(scene(&app), Scene::Finale);
+}
+
+#[test]
+fn death_and_revive_restart_the_campaign() {
+    let mut app = enter_floor(Floor::First);
+    app.world_mut().resource_mut::<Vitals>().health = 0.4;
+    attack_at(&mut app, Attack::Arrow, Vec3::NEG_Y * 0.5);
+    ticks(&mut app, 3);
+    assert_eq!(scene(&app), Scene::GameOver);
+    enter(&mut app);
+    assert_eq!(scene(&app), Scene::Reviving);
+    ticks(&mut app, 123);
+    assert_eq!(scene(&app), Scene::Playing);
+    assert_eq!(*app.world().resource::<Floor>(), Floor::First);
+    assert_eq!(app.world().resource::<Vitals>().health, 5.0);
+}
+
+#[test]
+fn rangers_need_line_of_sight_and_telegraph_their_shot() {
+    let mut app = enter_floor(Floor::First);
+    let world = app.world_mut();
+    spawn_enemy(
+        &mut world.commands(),
+        EnemyKind::Ranger,
+        Vec2::new(6.0, 2.0),
+        false,
+    );
+    world.flush();
+    ticks(&mut app, 65);
+    let world = app.world_mut();
+    assert_eq!(world.query::<&Attack>().iter(world).count(), 0);
+    spawn_enemy(
+        &mut world.commands(),
+        EnemyKind::Ranger,
+        Vec2::new(0.0, 6.0),
+        false,
+    );
+    world.flush();
+    ticks(&mut app, 48);
+    let world = app.world_mut();
+    assert_eq!(world.query::<&Attack>().iter(world).count(), 0);
+    ticks(&mut app, 10);
+    let world = app.world_mut();
+    assert_eq!(world.query::<&Attack>().iter(world).count(), 1);
+    ticks(&mut app, 24);
+    assert!(app.world().resource::<Vitals>().health < 5.0);
+}
+
+#[test]
+fn ranger_shoots_toward_the_wizards_height_at_the_start_of_windup() {
+    let mut app = enter_floor(Floor::First);
+    key(&mut app, KeyCode::Space, ButtonState::Pressed);
+    ticks(&mut app, 20);
+    let eye = Wizard::eye_position(player_pos(&mut app));
+    let ranger = Vec3::new(3.0, 0.0, 5.0);
+    let expected = (eye - ranger).normalize();
+    assert!(expected.y > 0.25);
+    let world = app.world_mut();
+    spawn_enemy(&mut world.commands(), EnemyKind::Ranger, ranger.xz(), false);
+    world.flush();
+    ticks(&mut app, 58);
+    let world = app.world_mut();
+    let (attack, velocity) = world
+        .query::<(&Attack, &LinearVelocity)>()
+        .single(world)
+        .unwrap();
+    assert!(*attack == Attack::Arrow);
+    assert!(velocity.normalize().dot(expected) > 0.999);
+}
+
+#[test]
+fn a_low_firebolt_passes_beneath_the_jumping_knight() {
+    let mut app = enter_floor(Floor::Boss);
+    // Send two bolts through the same spot on the floor plan during the first jump.
+    ticks(&mut app, 165);
+    let world = app.world_mut();
+    let knight = world
+        .query_filtered::<&Position, With<Enemy>>()
+        .single(world)
+        .unwrap()
+        .0;
+    assert!(knight.y > 2.5);
+    attack_at(
+        &mut app,
+        Attack::Firebolt,
+        Vec3::new(knight.x, -1.0, knight.z),
+    );
+    ticks(&mut app, 2);
+    let world = app.world_mut();
+    assert_eq!(world.query::<&Enemy>().single(world).unwrap().health, 7);
+    attack_at(&mut app, Attack::Firebolt, knight);
+    ticks(&mut app, 2);
+    let world = app.world_mut();
+    assert_eq!(world.query::<&Enemy>().single(world).unwrap().health, 6);
+}
+
+#[test]
+fn a_wall_slide_clears_the_wizards_horizontal_jump_velocity() {
+    let mut app = enter_floor(Floor::Gallery);
+    assert_eq!(
+        app.world().resource::<Time<Fixed>>().timestep(),
+        Time::<Fixed>::from_hz(60.0).timestep()
+    );
+    for key in [KeyCode::KeyS, KeyCode::KeyA, KeyCode::Space] {
+        send_key(&mut app, key, ButtonState::Pressed);
+    }
+    ticks(&mut app, 1);
+    for key in [KeyCode::KeyS, KeyCode::KeyA, KeyCode::Space] {
+        send_key(&mut app, key, ButtonState::Released);
+    }
+    ticks(&mut app, 33);
+    let sliding = player_pos(&mut app);
+    assert!(sliding.x > 1.0 && sliding.z < -1.2 && sliding.y > 1.0);
+    ticks(&mut app, 40);
+    let landed = player_pos(&mut app);
+    assert_eq!(landed.xz(), sliding.xz());
+    assert_eq!(Wizard::eye_position(landed).y, 0.0);
+}
+
+#[test]
+fn a_wall_corner_uses_javas_face_axis_test() {
+    use bevy::ecs::system::RunSystemOnce;
+
+    let mut app = enter_floor(Floor::Gallery);
+    let world = app.world_mut();
+    let wall = world
+        .spawn((
+            Wall(usize::MAX),
+            Position(Vec3::new(0.0, 0.0, 6.0)),
+            Rotation::default(),
+            Collider::cuboid(1.0, 10.0, 1.0),
+        ))
+        .id();
+    world
+        .run_system_once(move |walls: Walls| {
+            let center = Vec3::new(1.1, 0.0, 7.1);
+            assert_eq!(
+                wall_contact(&walls, center, 0.75, None),
+                Some((wall, Vec3::X))
+            );
+        })
+        .unwrap();
+}
+
+#[test]
+fn a_wall_blocks_an_arrow_but_does_not_gate_a_paladins_slash() {
+    let mut app = enter_floor(Floor::Gallery);
+    let world = app.world_mut();
+    world.spawn((
+        Wall(usize::MAX),
+        Position(Vec3::new(0.0, 0.0, 0.9)),
+        Rotation::default(),
+        RigidBody::Static,
+        Collider::cuboid(2.0, 10.0, 0.2),
+    ));
+    spawn_attack(
+        &mut world.commands(),
+        Attack::Arrow,
+        Vec3::new(0.0, -0.5, 1.075),
+        Vec3::NEG_Z,
+    );
+    world.flush();
+    ticks(&mut app, 2);
+    assert_eq!(app.world().resource::<Vitals>().health, 5.0);
+    let world = app.world_mut();
+    assert_eq!(world.query::<&Attack>().iter(world).count(), 0);
+    spawn_enemy(
+        &mut world.commands(),
+        EnemyKind::Paladin,
+        Vec2::new(0.0, 1.6),
+        false,
+    );
+    world.flush();
+    ticks(&mut app, 35);
+    let world = app.world_mut();
+    assert!(*world.query::<&Attack>().single(world).unwrap() == Attack::Slash);
+    assert!(world.resource::<Vitals>().health < 5.0);
+}

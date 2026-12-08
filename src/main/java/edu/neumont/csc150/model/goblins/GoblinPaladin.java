@@ -35,7 +35,7 @@ public non-sealed class GoblinPaladin extends Goblin {
         );
 
         slashingSound = soundService.create(
-                "assets/audio/sound effects/Slashing.wav",
+                "assets/audio/sound effects/Slashing.ogg",
                 false
         );
         slashingSound.setVolume(0.8f);

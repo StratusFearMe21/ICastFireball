@@ -30,7 +30,7 @@ public class Player implements CollisionEvent {
 
     private final float SPEED = 3;
     private final float ROT_SPEED = 50;
-    private final float MOUSE_SENSITIVITY = 0.5f;
+    private final float MOUSE_SENSITIVITY = 0.1f;
     private final float JUMP_SPEED = 8;
     private final float JUMP_HEIGHT = 0.85f;
     private final float FALL_SPEED = 1.5f;
@@ -92,24 +92,24 @@ public class Player implements CollisionEvent {
         collider.setRadius(0.75f);
 
         fireBoltSound = soundService.create(
-                "assets/audio/sound effects/Firebolt.wav",
+                "assets/audio/sound effects/Firebolt.ogg",
                 false
         );
         fireBoltSound.setVolume(0.9f);
 
         eatSound = soundService.create(
-                "assets/audio/sound effects/Eat Muffin.wav",
+                "assets/audio/sound effects/Eat Muffin.ogg",
                 false
         );
 
         hurtSound1 = soundService.create(
-                "assets/audio/sound effects/Hurt 1.wav",
+                "assets/audio/sound effects/Hurt 1.ogg",
                 false
         );
         hurtSound1.setVolume(0.7f);
 
         hurtSound2 = soundService.create(
-                "assets/audio/sound effects/Hurt 2.wav",
+                "assets/audio/sound effects/Hurt 2.ogg",
                 false
         );
         hurtSound1.setVolume(0.8f);
@@ -341,6 +341,10 @@ public class Player implements CollisionEvent {
 
     public Vector3 getPosition() {
         return new Vector3(position);
+    }
+
+    public boolean isHoldingMuffin() {
+        return holdingMuffin;
     }
 
     public void setPosition(Vector3 position) {

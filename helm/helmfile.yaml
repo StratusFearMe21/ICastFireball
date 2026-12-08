@@ -1,0 +1,4 @@
+releases:
+  - name: i-cast-fireball
+    chart: ./i-cast-fireball-web
+    namespace: icastfireball-online

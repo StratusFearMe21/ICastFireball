@@ -1,16 +1,20 @@
 package edu.neumont.csc150.view;
 
-import edu.neumont.csc150.controller.GameController;
-import edu.neumont.csc150.controller.RenderController;
 import edu.neumont.csc150.model.colliders.HitBox;
+import edu.neumont.csc150.model.misc.Camera;
 import edu.neumont.csc150.model.misc.Color;
-import edu.neumont.csc150.model.misc.raycast.*;
-import edu.neumont.csc150.service.*;
+import edu.neumont.csc150.model.misc.raycast.HitInfo;
+import edu.neumont.csc150.model.misc.raycast.Raycast;
+import edu.neumont.csc150.service.CollisionService;
+import edu.neumont.csc150.service.ColorService;
+import edu.neumont.csc150.service.ConfigService;
+import edu.neumont.csc150.service.Injectable;
 import org.jline.terminal.Terminal;
 import org.jline.terminal.TerminalBuilder;
 
 import java.io.IOException;
 import java.io.Writer;
+import java.util.Arrays;
 
 public class SceneRenderer extends UITask {
     private final Terminal terminal;
@@ -18,7 +22,6 @@ public class SceneRenderer extends UITask {
 
     private final CollisionService collisionService;
     private final ConfigService configService;
-    private final Thread[] workerThreads;
 
     public SceneRenderer(int screenWidth, int screenHeight, Injectable color, Injectable collision, Injectable config) {
         super(color);
@@ -33,60 +36,26 @@ public class SceneRenderer extends UITask {
         frameBuffer = new long[screenHeight][screenWidth];
         collisionService = (CollisionService) collision;
         configService = (ConfigService) config;
-        workerThreads = new Thread[configService.sceneWorkerThreadCount];
     }
 
-    public void initializeWorkerThreads(Object syncTo) {
-        if (configService.screenWidth % configService.sceneWorkerThreadCount != 0)
-            throw new RuntimeException("The screen's width must be divisible by the amount of worker threads.\n" +
-                    "Screen Width: " + configService.screenWidth + "\tWorkers: " + configService.sceneWorkerThreadCount);
+    public void drawWorld(Camera camera) {
+        HitBox[] hitBoxes = collisionService.snapshotHitBoxes();
+        Raycast[][] rays = camera.rays;
+        for (int row = 0; row < frameBuffer.length; row++) {
+            for (int column = 0; column < frameBuffer[row].length; column++) {
+                HitInfo<HitBox> hit = collisionService.raycastHit(hitBoxes, rays[row][column]);
+                if (hit == null) continue;
 
-        int threadCount = configService.sceneWorkerThreadCount;
-        int colsToRender = configService.screenWidth / threadCount;
-
-        for (int t = 0; t < threadCount; t++) {
-            int finalT = t;
-            int startCoordinate = colsToRender * t;
-            int endCoordinate = colsToRender * (t + 1);
-
-            workerThreads[t] = new Thread(() -> {
-                while (true) {
-                    synchronized (syncTo) {
-                        if (RenderController.workersFinished[finalT]) continue;
-
-                        synchronized (collisionService.getHitBoxes()) {
-                            for (int x = 0; x < frameBuffer.length; x++) {
-                                for (int y = startCoordinate; y < endCoordinate; y++) {
-                                    if (GameController.camera == null) break;
-                                    HitInfo<HitBox> hit = collisionService.raycastHit(GameController.camera.rays[x][y]);
-                                    byte brightness;
-                                    Color color;
-
-                                    if (hit != null) {
-                                        brightness = colorService.getBrightnessFromDistance(hit.getDistance(), configService.brightness);
-                                        color = hit.getColor();
-                                    } else continue;
-
-                                    frameBuffer[x][y] = colorService.getColoredBrightness(color, brightness);
-                                }
-                            }
-                        }
-
-                        RenderController.workersFinished[finalT] = true;
-                    }
-                }
-            });
-
-            workerThreads[t].start();
+                byte brightness = colorService.getBrightnessFromDistance(hit.getDistance(), configService.brightness);
+                frameBuffer[row][column] = colorService.getColoredBrightness(hit.getColor(), brightness);
+            }
         }
     }
 
     public void clearBackground(Color color, byte brightness) {
-        for (int x = 0; x < frameBuffer.length; x++) {
-            for (int y = 0; y < frameBuffer[x].length; y++) {
-                frameBuffer[x][y] = colorService.getColoredBrightness(color, brightness);
-            }
-        }
+        long pixel = colorService.getColoredBrightness(color, brightness);
+        for (long[] row : frameBuffer)
+            Arrays.fill(row, pixel);
     }
 
     public void endDrawing() {
@@ -127,10 +96,7 @@ public class SceneRenderer extends UITask {
         }
     }
 
-    public void shutdownPool() {
-        for (Thread worker : workerThreads)
-            worker.interrupt();
-
+    public void close() {
         try {
             terminal.close();
             writer.close();

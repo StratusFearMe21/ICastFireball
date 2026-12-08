@@ -29,7 +29,7 @@ public non-sealed class GoblinRanger extends Goblin {
         );
 
         arrowShotSound = soundService.create(
-                "assets/audio/sound effects/Arrow Shot.wav",
+                "assets/audio/sound effects/Arrow Shot.ogg",
                 false
         );
         arrowShotSound.setVolume(0.8f);

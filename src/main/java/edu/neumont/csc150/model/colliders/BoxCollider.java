@@ -65,6 +65,10 @@ public non-sealed class BoxCollider extends HitBox {
         return quads.clone();
     }
 
+    public Vector3[] getBottomFace() {
+        return quads[4].clone();
+    }
+
     private void updateVerts() {
         verts[0].x = position.x - scale.x / 2; verts[0].y = position.y - scale.y / 2; verts[0].z = position.z - scale.z / 2;
         verts[1].x = position.x + scale.x / 2; verts[1].y = position.y - scale.y / 2; verts[1].z = position.z - scale.z / 2;

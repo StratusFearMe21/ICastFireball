@@ -185,18 +185,19 @@ public class CollisionService implements Injectable {
      * Returns "null" if it intersects with nothing
      */
     public HitInfo<HitBox> raycastHit(Raycast raycast) {
+        return raycastHit(snapshotHitBoxes(), raycast);
+    }
+
+    public HitInfo<HitBox> raycastHit(HitBox[] candidates, Raycast raycast) {
         float previousHitDistance = Float.MAX_VALUE;
         HitInfo<HitBox> previousHit = null;
 
-        synchronized (hitBoxes) {
-            HashSet<HitBox> snapshot = new HashSet<>(hitBoxes);
-            for (HitBox hitBox : snapshot) {
-                HitInfo<HitBox> hit = testForRaycastCollision(hitBox, raycast, previousHitDistance);
+        for (HitBox hitBox : candidates) {
+            HitInfo<HitBox> hit = testForRaycastCollision(hitBox, raycast, previousHitDistance);
 
-                if (hit != null && hit.getDistance() < previousHitDistance) {
-                    previousHitDistance = hit.getDistance();
-                    previousHit = hit;
-                }
+            if (hit != null && hit.getDistance() < previousHitDistance) {
+                previousHitDistance = hit.getDistance();
+                previousHit = hit;
             }
         }
 
@@ -396,6 +397,12 @@ public class CollisionService implements Injectable {
     public void removeHitBox(HitBox hitBox) {
         synchronized (hitBoxes) {
             hitBoxes.remove(hitBox);
+        }
+    }
+
+    public HitBox[] snapshotHitBoxes() {
+        synchronized (hitBoxes) {
+            return hitBoxes.toArray(HitBox[]::new);
         }
     }
 

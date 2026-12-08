@@ -1,0 +1,57 @@
+{{- $image := required "Set image to the container image reference for the web build" .Values.image -}}
+{{- with .Values.imageDigest -}}
+  {{- $digest := trimPrefix "sha256:" . -}}
+  {{- if not (regexMatch "^[0-9a-f]{64}$" $digest) -}}
+    {{- fail "imageDigest must be a SHA-256 digest with 64 lowercase hexadecimal digits" -}}
+  {{- end -}}
+  {{- $repository := regexReplaceAll ":[^/:]+$" (first (splitList "@" $image)) "" -}}
+  {{- $image = printf "%s@sha256:%s" $repository $digest -}}
+{{- end -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name | quote }}
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- include "i-cast-fireball-web.selectorLabels" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "i-cast-fireball-web.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "i-cast-fireball-web.selectorLabels" . | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: sws
+          image: {{ $image | quote }}
+          imagePullPolicy: {{ .Values.imagePullPolicy | quote }}
+          env:
+            - name: SERVER_PORT
+              value: "8080"
+            - name: SERVER_ROOT
+              value: /home/sws/public
+            - name: SERVER_COMPRESSION_STATIC
+              value: "true"
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /theog/index.html
+              port: http

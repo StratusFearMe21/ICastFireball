@@ -7,7 +7,7 @@ import javafx.stage.Stage;
 public class Main extends Application {
     @Override
     public void start(Stage stage) {
-        InitController.init(stage);
+        InitController.init(stage, getParameters().getRaw().contains("--skip-intro"));
     }
 
     public static void main(String[] args) {
