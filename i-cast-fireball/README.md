@@ -14,7 +14,7 @@ Every build embeds Fireball Mono, a subset of FiraCode Nerd Font Regular 3.5.1, 
 
 ## Desktop packages
 
-Run `just package` from the repository root on Linux to produce both release archives. You can also build each separately.
+Run `just package` from the repository root on Linux to produce the desktop archives and Android APK. You can also build each separately.
 
 | Command | Archive | Contents |
 | --- | --- | --- |
@@ -22,6 +22,18 @@ Run `just package` from the repository root on Linux to produce both release arc
 | `just package-linux` | `dist/i-cast-fireball-linux.zip` | An AppImage for the Linux builder’s architecture with the game assets and an ALSA fallback |
 
 Both commands use `zip` and `flock`. Windows packaging requires the `x86_64-pc-windows-gnu` Rust target and a MinGW-w64 toolchain. Set `MINGW_BIN` if the DLLs live outside `/usr/x86_64-w64-mingw32/bin`. Linux packaging uses Docker Buildx and the two local backend checkouts described above.
+
+## Android
+
+Install `cargo-ndk`, an Android NDK (r28 or newer), SDK Platform 36, Build Tools 36.0.0, and a JDK. The packaging script also uses `zip` and `flock`. Set `ANDROID_HOME` to the SDK directory. Run these commands from the repository root.
+
+```sh
+rustup target add aarch64-linux-android x86_64-linux-android
+just package-android
+adb install -r dist/i-cast-fireball-android.apk
+```
+
+The APK bundles the game assets and ARM64 and x86-64 libraries. It requires Android 8.0 (API 26) or newer and OpenGL ES 3.0. The package uses a local debug signing key stored in `dist/.android-debug.keystore`.
 
 ## Browser
 
@@ -37,6 +49,8 @@ Open the served URL and click **Play I Cast Fireball** to enable audio and focus
 From the repository root, `just build-web` builds the site for `/theog/` in `dist/web/`. To build and deploy to K3s in the current kubectl context, run `just push-web NODE_IP [NODE_IP ...]`. The [web chart](../helm/i-cast-fireball-web/README.md) also covers registry-based installs.
 
 ## Controls
+
+Android and mobile browsers show touch controls. Drag the joystick to move, swipe across the game view to aim, and hold **Cast** to fire. **Jump** dodges in the movement direction. **Eat** appears when you hold a muffin and **Open** appears in the gallery. Tap **Pause** to access the touch tutorial.
 
 | Action | Control |
 | --- | --- |

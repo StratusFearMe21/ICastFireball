@@ -17,7 +17,7 @@ mkdir "$bundle"
 if [ "$platform" = windows ]; then
     target=x86_64-pc-windows-gnu
     target_dir=${CARGO_TARGET_DIR:-i-cast-fireball/target}
-    cargo build --release --locked --manifest-path i-cast-fireball/Cargo.toml \
+    cargo build --release --locked --bin i-cast-fireball --manifest-path i-cast-fireball/Cargo.toml \
         --target "$target" --target-dir "$target_dir"
     cp "$target_dir/$target/release/i-cast-fireball.exe" "$bundle/"
     cp -R assets "$bundle/"

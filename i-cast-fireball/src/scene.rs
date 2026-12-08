@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use crate::{audio::Cue, enemies::Enemy, level, player::Vitals};
+use crate::{audio::Cue, enemies::Enemy, level, player::Vitals, touch::TouchMenu};
 use bevy::{
     ecs::message::signal_message_update_system,
     input::{
@@ -106,6 +106,7 @@ impl Plugin for ScenePlugin {
             .init_resource::<Vitals>()
             .init_resource::<SceneClock>()
             .init_resource::<SpeedrunTimer>()
+            .init_resource::<TouchMenu>()
             .add_systems(OnEnter(Scene::Playing), level::spawn_floor)
             .add_systems(OnExit(Scene::Playing), reset_floor_timer)
             .add_systems(
@@ -194,6 +195,7 @@ fn menu_input(
     mut keyboard: MessageReader<KeyboardInput>,
     mut next: ResMut<NextState<Scene>>,
     mut next_overlay: ResMut<NextState<Overlay>>,
+    mut touch: ResMut<TouchMenu>,
     #[cfg(target_arch = "wasm32")] mut pointer_locked: Local<bool>,
 ) {
     let escape = keyboard.read().fold(false, |pressed, event| {
@@ -202,6 +204,8 @@ fn menu_input(
                 && event.state == ButtonState::Pressed
                 && !event.repeat)
     });
+    let touch = std::mem::take(&mut *touch);
+    let escape = escape || touch.pause;
     let tutorial = keys.just_pressed(KeyCode::KeyT);
     let pause = escape;
     #[cfg(target_arch = "wasm32")]
@@ -242,7 +246,7 @@ fn menu_input(
         }
         Overlay::Closed => {}
     }
-    let enter = keys.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter]);
+    let enter = touch.advance || keys.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter]);
     match state.get() {
         Scene::Title if enter => next.set(Scene::Intro),
         Scene::Intro if enter || clock.0 >= 44.0 => next.set(Scene::Intermission),

@@ -174,6 +174,7 @@ fn check_frame(app: &mut App, scene: Scene, elapsed: f32, expected: u64) {
                 Floor::First,
                 elapsed,
                 &RenderSettings::default(),
+                false,
             );
             signature(&renderer.screen)
         })
@@ -234,6 +235,7 @@ fn resolution_changes_the_gameplay_grid_and_scales_the_health_bar() {
                     Floor::First,
                     0.0,
                     &settings,
+                    false,
                 );
                 let frame = &renderer.screen;
                 assert_eq!(frame.area, Rect::new(0, 0, width, height));
@@ -280,6 +282,7 @@ fn better_characters_change_glyphs_without_changing_cell_colors() {
                         Floor::First,
                         elapsed,
                         &settings,
+                        false,
                     );
                     renderer.screen.clone()
                 };

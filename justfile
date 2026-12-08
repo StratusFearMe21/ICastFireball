@@ -6,11 +6,14 @@ build-web:
 push-web +node_ips:
     python3 scripts/push_web.py "$@"
 
-# Build both desktop release archives in dist/.
-package: package-windows package-linux
+# Build the desktop archives and Android APK in dist/.
+package: package-windows package-linux package-android
 
 package-windows:
     sh scripts/package.sh windows
 
 package-linux:
     sh scripts/package.sh linux
+
+package-android:
+    sh scripts/package-android.sh

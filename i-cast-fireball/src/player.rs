@@ -11,6 +11,7 @@ use crate::{
     collision::{Wall, Walls, wall_contact},
     combat::{Attack, spawn_attack},
     scene::{Overlay, Scene},
+    touch::{TouchControls, TouchMode},
 };
 
 #[derive(Resource)]
@@ -114,10 +115,12 @@ pub struct PlayerPlugin;
 impl Plugin for PlayerPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Controls>()
+            .init_resource::<TouchControls>()
             .add_systems(
                 PreUpdate,
                 read_controls
                     .after(InputSystems)
+                    .after(crate::touch::read_touch_controls)
                     .run_if(in_state(Scene::Playing).and_then(in_state(Overlay::Closed))),
             )
             .add_systems(OnExit(Overlay::Closed), release_controls)
@@ -142,15 +145,19 @@ fn read_controls(
     motion: Res<AccumulatedMouseMotion>,
     mut controls: ResMut<Controls>,
     mut window: Query<(&Window, &mut CursorOptions), With<PrimaryWindow>>,
+    touch_mode: Res<TouchMode>,
+    touch: Res<TouchControls>,
 ) {
     if let Ok((window, mut cursor)) = window.single_mut() {
         if !window.focused {
-            cursor.grab_mode = CursorGrabMode::None;
-            cursor.visible = true;
+            if !touch_mode.0 {
+                cursor.grab_mode = CursorGrabMode::None;
+                cursor.visible = true;
+            }
             *controls = Controls::default();
             return;
         }
-        if buttons.just_pressed(MouseButton::Left) {
+        if !touch_mode.0 && buttons.just_pressed(MouseButton::Left) {
             cursor.grab_mode = CursorGrabMode::Locked;
             cursor.visible = false;
         }
@@ -169,16 +176,26 @@ fn read_controls(
         keys.just_pressed(KeyCode::KeyF) || buttons.just_pressed(MouseButton::Left);
     controls.eat |= keys.just_pressed(KeyCode::KeyR) || buttons.just_pressed(MouseButton::Right);
     controls.interact |= keys.pressed(KeyCode::KeyE);
+    controls.walk = (controls.walk + touch.walk).clamp(Vec2::NEG_ONE, Vec2::ONE);
+    controls.mouse_turn += touch.turn;
+    controls.jump |= touch.jump;
+    controls.fire |= touch.fire;
+    controls.fire_tapped |= touch.fire_tapped;
+    controls.eat |= touch.eat;
+    controls.interact |= touch.interact;
 }
 
 fn release_controls(
     mut controls: ResMut<Controls>,
     mut windows: Query<&mut CursorOptions, With<PrimaryWindow>>,
+    touch_mode: Res<TouchMode>,
 ) {
     *controls = Controls::default();
-    for mut cursor in &mut windows {
-        cursor.grab_mode = CursorGrabMode::None;
-        cursor.visible = true;
+    if !touch_mode.0 {
+        for mut cursor in &mut windows {
+            cursor.grab_mode = CursorGrabMode::None;
+            cursor.visible = true;
+        }
     }
 }
 

@@ -24,6 +24,7 @@ use crate::{
     level::Painting,
     player::{Vitals, Wizard},
     scene::{Floor, Scene, SceneClock},
+    touch::TouchMode,
 };
 
 const SCREEN: Rect = Rect::new(0, 0, 160, 40);
@@ -117,7 +118,11 @@ fn fit_font(
     });
     let screen = settings.screen(*state.get());
     let grid = Vec2::new(screen.width.into(), screen.height.into());
-    let available = (window.physical_size().as_vec2() / grid).floor();
+    let size = window.physical_size().as_vec2();
+    #[cfg(target_os = "android")]
+    // Leave room for the system navigation handle below the centered terminal.
+    let size = size - Vec2::new(0.0, 40.0 * scale);
+    let available = (size / grid).floor();
     let (pixels, cell) = if screen == SCREEN {
         ((available.max(Vec2::ONE) / metrics).min_element(), None)
     } else {
@@ -320,6 +325,7 @@ fn draw(
     floor: Res<Floor>,
     elapsed: Res<SceneClock>,
     settings: Res<RenderSettings>,
+    touch: Res<TouchMode>,
 ) -> Result {
     render(
         &mut renderer,
@@ -329,6 +335,7 @@ fn draw(
         *floor,
         elapsed.0,
         &settings,
+        touch.0,
     );
     terminal.draw(|frame| present(&renderer.screen, frame.buffer_mut()))?;
     Ok(())
@@ -342,6 +349,7 @@ fn render(
     floor: Floor,
     elapsed: f32,
     settings: &RenderSettings,
+    touch: bool,
 ) {
     let glyphs = if settings.better_characters {
         &Glyphs::ENHANCED
@@ -357,7 +365,7 @@ fn render(
     if scene == Scene::Playing {
         world::draw(screen, art, objects, &mut renderer.world, glyphs);
     } else {
-        menus::draw(screen, art, scene, floor, elapsed, glyphs);
+        menus::draw(screen, art, scene, floor, elapsed, glyphs, touch);
     }
 }
 

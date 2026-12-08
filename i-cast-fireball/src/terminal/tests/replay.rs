@@ -68,6 +68,7 @@ fn frame(
         *floor,
         time.0,
         &RenderSettings::default(),
+        false,
     );
     signature(&renderer.screen)
 }

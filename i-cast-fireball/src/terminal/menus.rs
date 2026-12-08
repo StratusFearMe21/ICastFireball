@@ -14,13 +14,16 @@ pub(super) fn draw(
     floor: Floor,
     elapsed: f32,
     glyphs: &Glyphs,
+    touch: bool,
 ) {
     match scene {
         Scene::Title => {
             text_at(buf, 0, 0, include_str!("title.txt"));
             text_at(buf, 72, 35, "A game by Arthur Grover");
             text_at(buf, 60, 36, "Ported to web and desktop by Isaac Mills");
-            text_at(buf, 72, 38, "'Enter' to Start");
+            if !touch {
+                text_at(buf, 72, 38, "'Enter' to Start");
+            }
         }
         Scene::Intermission => {
             // The floor title and its prompt share a left margin.
@@ -31,7 +34,9 @@ pub(super) fn draw(
                 Floor::Boss => (65, "'Enter' to Reclaim the Muffins"),
             };
             text_at(buf, x, 19, floor.title());
-            text_at(buf, x, 21, prompt);
+            if !touch {
+                text_at(buf, x, 21, prompt);
+            }
         }
         Scene::Intro => intro(buf, art, elapsed, glyphs.pixel),
         Scene::GameOver | Scene::Reviving => {
@@ -41,7 +46,9 @@ pub(super) fn draw(
                 Picture::GameOver1
             };
             overlay(buf, art.get(picture), Vec2::splat(0.5), glyphs.pixel);
-            text_at(buf, 65, 38, "'Enter' to Reclaim the Muffins");
+            if !touch {
+                text_at(buf, 65, 38, "'Enter' to Reclaim the Muffins");
+            }
         }
         Scene::Finale => finale(buf, art, elapsed, glyphs),
         Scene::Playing => {}

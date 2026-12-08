@@ -22,6 +22,7 @@ use muffin::{MuffinHandle, MuffinLoader, MuffinModel, MuffinPreview};
 use crate::{
     scene::{Overlay, Scene, SpeedrunTimer},
     terminal::{RenderSettings, Resolution},
+    touch::TouchMode,
 };
 
 pub(super) struct TerminalEguiPlugin;
@@ -69,7 +70,9 @@ fn pause_menu(
     mut preview: Local<MuffinPreview>,
     mut overlay: ResMut<NextState<Overlay>>,
     mut scene: ResMut<NextState<Scene>>,
-    #[cfg(not(target_arch = "wasm32"))] mut exit: MessageWriter<AppExit>,
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android")))] mut exit: MessageWriter<
+        AppExit,
+    >,
 ) -> Result {
     let ctx = contexts.ctx_mut()?;
     let opening = current.is_changed();
@@ -100,7 +103,7 @@ fn pause_menu(
             scene.set(Scene::Title);
             overlay.set(Overlay::Closed);
         }
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
         if ui.add_sized(size, egui::Button::new("Quit Game")).clicked() {
             exit.write(AppExit::Success);
         }
@@ -128,71 +131,93 @@ fn tutorial_window(
     mut contexts: EguiContexts,
     current: Res<State<Overlay>>,
     mut overlay: ResMut<NextState<Overlay>>,
+    touch: Res<TouchMode>,
 ) -> Result {
     let Overlay::Tutorial { from_pause } = *current.get() else {
         return Ok(());
     };
     let ctx = contexts.ctx_mut()?;
-    let width = (ctx.content_rect().width() - 24.0).clamp(1.0, 560.0);
+    let area = ctx.content_rect();
+    let width = (area.width() - 56.0).clamp(1.0, 560.0);
+    let compact = touch.0 && area.height() < 460.0;
+    let margin = if compact { 12 } else { 20 };
+    let row_spacing = if compact { 4.0 } else { 8.0 };
+    let controls = if touch.0 {
+        [
+            ("Joystick", "Drag the circle on the left to move."),
+            ("Swipe", "Drag across the game view to turn and aim."),
+            ("Cast", "Hold to cast firebolts while on the ground."),
+            ("Jump", "Jump in your movement direction to dodge."),
+            ("Eat", "Eat a held muffin to restore full health."),
+            ("Open", "Open the archway when close to it in the gallery."),
+            ("Pause", "Pause the game and open the menu."),
+        ]
+    } else {
+        [
+            ("W / A / S / D", "Move forward, left, backward, or right."),
+            (
+                "Mouse / Arrow keys",
+                "Turn left or right to aim. Click in the game to grab the mouse.",
+            ),
+            (
+                "F / Left mouse button",
+                "Hold to cast firebolts while on the ground.",
+            ),
+            ("Space", "Jump in your movement direction to dodge."),
+            (
+                "R / Right mouse button",
+                "Eat a held muffin to restore full health.",
+            ),
+            ("E", "Open the archway when close to it in the gallery."),
+            ("Enter", "Start, continue, or revive after defeat."),
+        ]
+    };
 
     let mut open = true;
     let title = egui::RichText::new("Tutorial").monospace().size(20.0);
-    let back = egui::Window::new(title)
-        .frame(egui::Frame::window(&ctx.global_style()).inner_margin(20))
+    let window = egui::Window::new(title)
+        .frame(egui::Frame::window(&ctx.global_style()).inner_margin(margin))
         .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
         .default_width(width)
         .collapsible(false)
         .resizable(false)
-        .vscroll(true)
-        .open(&mut open)
-        .show(ctx, |ui| {
-            ui.style_mut().override_font_id = Some(egui::FontId::proportional(15.0));
-            ui.label("Clear the goblins from both castle floors and reclaim your muffins.");
-            ui.add_space(12.0);
-            egui::Grid::new("tutorial_controls")
-                .num_columns(2)
-                .max_col_width(ui.available_width() * 0.6)
-                .spacing([16.0, 8.0])
-                .show(ui, |ui| {
-                    for (key, instruction) in [
-                        ("W / A / S / D", "Move forward, left, backward, or right."),
-                        (
-                            "Mouse / Arrow keys",
-                            "Turn left or right to aim. Click in the game to grab the mouse.",
-                        ),
-                        (
-                            "F / Left mouse button",
-                            "Hold to cast firebolts while on the ground.",
-                        ),
-                        ("Space", "Jump in your movement direction to dodge."),
-                        (
-                            "R / Right mouse button",
-                            "Eat a held muffin to restore full health.",
-                        ),
-                        ("E", "Open the archway when close to it in the gallery."),
-                        ("Enter", "Start, continue, or revive after defeat."),
-                    ] {
-                        ui.label(key);
-                        ui.label(instruction);
-                        ui.end_row();
-                    }
-                });
+        .vscroll(true);
+    let window = if touch.0 {
+        window.default_height((area.height() - 40.0).clamp(1.0, 560.0))
+    } else {
+        window
+    };
+    let back = window.open(&mut open).show(ctx, |ui| {
+        ui.style_mut().override_font_id = Some(egui::FontId::proportional(15.0));
+        ui.label("Clear the goblins from both castle floors and reclaim your muffins.");
+        ui.add_space(12.0);
+        egui::Grid::new("tutorial_controls")
+            .num_columns(2)
+            .max_col_width(ui.available_width() * 0.6)
+            .spacing([16.0, row_spacing])
+            .show(ui, |ui| {
+                for (key, instruction) in controls {
+                    ui.label(key);
+                    ui.label(instruction);
+                    ui.end_row();
+                }
+            });
 
-            ui.add_space(12.0);
-            ui.label(
-                "One goblin on each floor drops a muffin. Walk over it to pick it up.\n\
+        ui.add_space(12.0);
+        ui.label(
+            "One goblin on each floor drops a muffin. Walk over it to pick it up.\n\
                       Muffins disappear quickly. You cast half as fast while holding one.",
-            );
-            ui.add_space(12.0);
-            let label = if from_pause {
-                "Back to Pause Menu"
-            } else {
-                "Resume"
-            };
-            ui.add_sized([156.0, 32.0], egui::Button::new(label))
-                .on_hover_text("Esc or T")
-                .clicked()
-        });
+        );
+        ui.add_space(12.0);
+        let label = if from_pause {
+            "Back to Pause Menu"
+        } else {
+            "Resume"
+        };
+        let height = if touch.0 { 46.0 } else { 32.0 };
+        ui.add_sized([156.0, height], egui::Button::new(label))
+            .clicked()
+    });
     if !open || back.is_some_and(|response| response.inner == Some(true)) {
         overlay.set(Overlay::after_tutorial(from_pause));
     }
@@ -240,6 +265,7 @@ fn draw_speedrun_timer(
     settings: Res<RenderSettings>,
     speedrun: Res<SpeedrunTimer>,
     time: Res<Time<Real>>,
+    touch: Res<TouchMode>,
 ) -> Result {
     if !settings.speedrun_timer {
         return Ok(());
@@ -258,8 +284,16 @@ fn draw_speedrun_timer(
     let ctx = contexts.ctx_mut()?;
     let painter = ctx.layer_painter(egui::LayerId::background());
     let galley = painter.layout_no_wrap(text, egui::FontId::monospace(16.0), egui::Color32::WHITE);
-    let anchor = ctx.content_rect().right_top() + egui::vec2(-20.0, 16.0);
-    let rect = egui::Align2::RIGHT_TOP.anchor_size(anchor, galley.size());
+    let area = ctx.content_rect();
+    let (anchor, alignment) = if touch.0 {
+        (area.center_top(), egui::Align2::CENTER_TOP)
+    } else {
+        (
+            area.right_top() + egui::vec2(-20.0, 0.0),
+            egui::Align2::RIGHT_TOP,
+        )
+    };
+    let rect = alignment.anchor_size(anchor + egui::vec2(0.0, 16.0), galley.size());
     painter.rect_filled(
         rect.expand2(egui::vec2(8.0, 4.0)),
         4.0,
@@ -278,9 +312,17 @@ fn sync_target(
     let existing = cameras.single_mut().ok();
     if let (Some(window), Some(mut terminal)) = (window, terminal) {
         let backend = terminal.bypass_change_detection().backend_mut();
+        let physical_size = window.resolution.physical_size();
+        let scale_factor = window.scale_factor();
+        #[cfg(target_arch = "wasm32")]
+        let scale_factor = if physical_size.x > 0 {
+            physical_size.x as f32 / crate::logical_window_size(&window).x.max(1.0)
+        } else {
+            scale_factor
+        };
         let target_info = Some(RenderTargetInfo {
-            physical_size: window.resolution.physical_size(),
-            scale_factor: window.scale_factor(),
+            physical_size,
+            scale_factor,
         });
         let has_overlay = backend.overlay::<EguiOverlay>().is_some();
         if has_overlay && let Some((_, mut camera)) = existing {
