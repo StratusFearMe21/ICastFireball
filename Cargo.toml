@@ -10,7 +10,7 @@ crate-type = ["rlib", "cdylib"]
 avian3d = { version = "0.7", default-features = false, features = ["3d", "parry-f32"] }
 bevy = { version = "0.19.1", default-features = false, features = ["bevy_state", "bevy_asset", "bevy_audio", "vorbis", "bevy_image", "bevy_camera", "png", "jpeg", "touch"] }
 bevy_egui = { version = "0.42", default-features = false }
-bevy_ratatui = { path = "../../PersonalProjects/bevy_ratatui", default-features = false, features = ["windowed"] }
+bevy_ratatui = { git = "https://github.com/StratusFearMe21/bevy_ratatui", branch = "i-cast-fireball", default-features = false, features = ["windowed"] }
 egui_glow = "0.36.2"
 gltf = { version = "1.4", default-features = false, features = ["utils"] }
 ratatui = { version = "0.30.1", default-features = false }
