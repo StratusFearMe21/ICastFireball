@@ -1,5 +1,8 @@
 use bevy::{
-    input::{InputSystems, touch::Touches},
+    input::{
+        InputSystems,
+        touch::{TouchInput, Touches},
+    },
     prelude::*,
     window::PrimaryWindow,
 };
@@ -101,10 +104,14 @@ pub(super) fn read_touch_controls(
     overlay: Res<State<Overlay>>,
     floor: Res<Floor>,
     vitals: Res<Vitals>,
+    mut touch_events: MessageReader<TouchInput>,
     mut touches: ResMut<Touches>,
     mut controls: ResMut<TouchControls>,
 ) {
     *controls = TouchControls::default();
+    // Bevy retains the last touch delta on frames without new touch events.
+    let touch_updated = !touch_events.is_empty();
+    touch_events.clear();
     let Some(window) = window.filter(|window| window.focused) else {
         touches.reset_all();
         return;
@@ -132,7 +139,8 @@ pub(super) fn read_touch_controls(
             controls.walk += Vec2::new(offset.x, -offset.y).clamp_length_max(1.0);
         } else if layout.cast.contains(point) {
             controls.fire = true;
-        } else if !layout.jump.contains(point)
+        } else if touch_updated
+            && !layout.jump.contains(point)
             && !layout.pause.contains(point)
             && !(vitals.muffin && layout.eat.contains(point))
             && !(*floor == Floor::Gallery && layout.open.contains(point))

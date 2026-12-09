@@ -159,7 +159,12 @@ fn read_controls(
         axis(KeyCode::KeyW, KeyCode::KeyS),
     );
     controls.turn = axis(KeyCode::ArrowRight, KeyCode::ArrowLeft);
-    controls.mouse_turn += (motion.delta.x * 0.1).to_radians();
+    // The web backend can also report a touch swipe as raw mouse motion.
+    controls.mouse_turn += if touch_mode.0 {
+        touch.turn
+    } else {
+        (motion.delta.x * 0.1).to_radians()
+    };
     controls.jump |= keys.just_pressed(KeyCode::Space);
     controls.fire = keys.pressed(KeyCode::KeyF) || buttons.pressed(MouseButton::Left);
     controls.fire_tapped |=
@@ -167,7 +172,6 @@ fn read_controls(
     controls.eat |= keys.just_pressed(KeyCode::KeyR) || buttons.just_pressed(MouseButton::Right);
     controls.interact |= keys.pressed(KeyCode::KeyE);
     controls.walk = (controls.walk + touch.walk).clamp(Vec2::NEG_ONE, Vec2::ONE);
-    controls.mouse_turn += touch.turn;
     controls.jump |= touch.jump;
     controls.fire |= touch.fire;
     controls.fire_tapped |= touch.fire_tapped;

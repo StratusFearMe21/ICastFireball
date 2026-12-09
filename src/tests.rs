@@ -423,6 +423,59 @@ fn movement_cast_pickup_and_jump_use_the_fixed_physics_world() {
 }
 
 #[test]
+fn touch_swipes_turn_once_even_with_mouse_motion_and_idle_frames() {
+    use bevy::{
+        input::{
+            mouse::MouseMotion,
+            touch::{TouchInput, TouchPhase},
+        },
+        window::PrimaryWindow,
+    };
+
+    let mut app = game_app();
+    app.add_plugins(touch::TouchPlugin)
+        .insert_resource(touch::TouchMode(true));
+    let window = app
+        .world_mut()
+        .spawn((Window::default(), PrimaryWindow))
+        .id();
+    app.world_mut()
+        .resource_mut::<NextState<Scene>>()
+        .set(Scene::LoadingFloor);
+    app.finish();
+    app.cleanup();
+    wait_for_floor(&mut app);
+
+    let send_touch = |app: &mut App, phase, x| {
+        app.world_mut().write_message(TouchInput {
+            phase,
+            position: Vec2::new(x, 180.0),
+            window,
+            force: None,
+            id: 1,
+        });
+    };
+    send_touch(&mut app, TouchPhase::Started, 240.0);
+    app.update();
+    send_touch(&mut app, TouchPhase::Moved, 250.0);
+    send_touch(&mut app, TouchPhase::Moved, 280.0);
+    app.world_mut().write_message(MouseMotion {
+        delta: Vec2::new(400.0, 0.0),
+    });
+    app.update();
+
+    let assert_turn = |app: &mut App| {
+        let world = app.world_mut();
+        let forward = world.query::<&Wizard>().single(world).unwrap().forward();
+        let angle = (-forward.x).atan2(forward.z).to_degrees();
+        assert!((angle - 18.0).abs() < 0.01, "turned {angle} degrees");
+    };
+    assert_turn(&mut app);
+    ticks(&mut app, 8);
+    assert_turn(&mut app);
+}
+
+#[test]
 fn first_floor_clear_advances_once_when_two_fixed_ticks_run_in_one_frame() {
     let mut app = enter_floor(Floor::First);
     let world = app.world_mut();
