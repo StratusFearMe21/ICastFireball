@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+     viewBox="-52 -45 92 53">
+  <title>First Floor</title>
+  <g id="walls" inkscape:groupmode="layer" inkscape:label="Walls" fill="#374151" stroke-linejoin="bevel">
+    <path id="wall-run-1" fill="none" stroke="#374151" stroke-width="1" d="M -4.5 2.5 L 4.5 2.5 4.5 -6.775 11.286 -13.561 11.286 -23.139 4.5 -29.925 4.5 -31.2 13.5 -31.2 13.5 -9.2 33.5 -9.2 33.5 -38.2 4.5 -38.2 4.5 -40.2 -4.5 -40.2 -4.5 -38.2 -19.775 -38.2 -26.318 -31.657 -32.6815 -38.0205 -46.096 -24.606 -27.358 -5.868 -13.9435 -19.2825 -20.318 -25.657 -14.775 -31.2 -4.5 -31.2 -4.5 -29.925 -11.286 -23.139 -11.286 -13.561 -4.5 -6.775 Z"/>
+    <rect id="wall-29" x="21.75" y="-24" width="4" height="4" transform="rotate(-45 23.75 -22)"/>
+  </g>
+  <g id="enemies" inkscape:groupmode="layer" inkscape:label="Enemy Spawns">
+    <circle id="enemy-1" cx="-33.5" cy="-17.5" r="0.75" inkscape:label="Ranger" fill="#d97706"/>
+    <circle id="enemy-2" cx="-40" cy="-24" r="0.75" inkscape:label="Ranger" fill="#d97706"/>
+    <circle id="enemy-3" cx="-18" cy="-18" r="0.75" inkscape:label="Paladin" fill="#dc2626"/>
+    <circle id="enemy-4" cx="-32" cy="-33" r="0.75" inkscape:label="Paladin" fill="#dc2626"/>
+    <circle id="enemy-5" cx="16.5" cy="-12" r="0.75" inkscape:label="Ranger" fill="#d97706"/>
+    <circle id="enemy-6" cx="30.5" cy="-12" r="0.75" inkscape:label="Ranger" fill="#d97706"/>
+    <circle id="enemy-7" cx="30.5" cy="-27" r="0.75" inkscape:label="Paladin" fill="#dc2626"/>
+    <circle id="enemy-8" cx="23.5" cy="-27" r="0.75" inkscape:label="Paladin" fill="#dc2626"/>
+    <circle id="enemy-9" cx="16.5" cy="-27" r="0.75" inkscape:label="Paladin" fill="#dc2626"/>
+  </g>
+  <g id="player" inkscape:groupmode="layer" inkscape:label="Player Spawn" fill="#2563eb">
+    <circle id="player-spawn" cx="0" cy="0" r="0.75"/>
+  </g>
+</svg>

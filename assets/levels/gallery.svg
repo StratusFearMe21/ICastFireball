@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+     viewBox="-39 -21 78 29">
+  <title>Gallery</title>
+  <g id="walls" inkscape:groupmode="layer" inkscape:label="Walls" fill="#374151" stroke-linejoin="bevel">
+    <path id="wall-run-1" fill="none" stroke="#374151" stroke-width="1" d="M 4.5 2.5 L 4.5 0.5 33.5 0.5 33.5 -13.5 4.5 -13.5 4.5 -15.5 -4.5 -15.5 -4.5 -13.5 -33.5 -13.5 -33.5 0.5 -4.5 0.5 -4.5 2.5 Z"/>
+    <rect id="wall-13" x="-30.5" y="-10.5" width="1" height="1"/>
+    <rect id="wall-14" x="-30.5" y="-3.5" width="1" height="1"/>
+    <rect id="wall-15" x="-20.5" y="-10.5" width="1" height="1"/>
+    <rect id="wall-16" x="-20.5" y="-3.5" width="1" height="1"/>
+    <rect id="wall-17" x="-10.5" y="-10.5" width="1" height="1"/>
+    <rect id="wall-18" x="-10.5" y="-3.5" width="1" height="1"/>
+    <rect id="wall-19" x="29.5" y="-10.5" width="1" height="1"/>
+    <rect id="wall-20" x="29.5" y="-3.5" width="1" height="1"/>
+    <rect id="wall-21" x="19.5" y="-10.5" width="1" height="1"/>
+    <rect id="wall-22" x="19.5" y="-3.5" width="1" height="1"/>
+    <rect id="wall-23" x="9.5" y="-10.5" width="1" height="1"/>
+    <rect id="wall-24" x="9.5" y="-3.5" width="1" height="1"/>
+  </g>
+  <g id="paintings" inkscape:groupmode="layer" inkscape:label="Paintings" fill="#7c3aed">
+    <rect id="painting-1" x="-28" y="-13.05" width="6" height="0.2" inkscape:label="jimbo.jpg" data-height="6"/>
+    <rect id="painting-2" x="-18" y="-13.05" width="6" height="0.2" inkscape:label="beardall.png" data-height="6"/>
+    <rect id="painting-3" x="-28" y="-0.15" width="6" height="0.2" transform="rotate(-180 -25 -0.05)" inkscape:label="Horse Connoisseur.jpg" data-height="6"/>
+    <rect id="painting-4" x="-18" y="-0.15" width="6" height="0.2" transform="rotate(-180 -15 -0.05)" inkscape:label="Master Sword.jpg" data-height="6"/>
+    <rect id="painting-5" x="22" y="-13.05" width="6" height="0.2" inkscape:label="Taco Dog.jpg" data-height="6"/>
+    <rect id="painting-6" x="12" y="-13.05" width="6" height="0.2" inkscape:label="Windsor Castle.jpg" data-height="6"/>
+    <rect id="painting-7" x="22" y="-0.15" width="6" height="0.2" transform="rotate(-180 25 -0.05)" inkscape:label="Arpeggio.png" data-height="6"/>
+    <rect id="painting-8" x="12" y="-0.15" width="6" height="0.2" transform="rotate(-180 15 -0.05)" inkscape:label="Animal Well.jpg" data-height="6"/>
+    <rect id="painting-9" x="-3" y="-15.05" width="6" height="0.2" inkscape:label="Archway.png" data-height="12"/>
+  </g>
+  <g id="doors" inkscape:groupmode="layer" inkscape:label="Doors" fill="#0f766e" fill-opacity="0.25" stroke="#0f766e" stroke-width="0.2">
+    <circle id="archway" cx="0" cy="-12" r="4"/>
+  </g>
+  <g id="player" inkscape:groupmode="layer" inkscape:label="Player Spawn" fill="#2563eb">
+    <circle id="player-spawn" cx="0" cy="0" r="0.75"/>
+  </g>
+</svg>

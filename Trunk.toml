@@ -1,0 +1,8 @@
+# Keep Trunk's cleanup within the standalone site output.
+dist = "dist/site"
+
+[build]
+dist = "dist/site"
+
+[watch]
+ignore = ["dist"]

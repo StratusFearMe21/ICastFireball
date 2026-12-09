@@ -3,18 +3,17 @@ FROM rust:1-bookworm AS build
 RUN apt-get update && apt-get install -y --no-install-recommends libasound2-dev libudev-dev \
     && rm -rf /var/lib/apt/lists/*
 
-# Mirror the relative path in the game's Cargo.toml and the sibling backend workspace.
-WORKDIR /build/game/i-cast-fireball
+# Mirror the game's path dependency and its sibling renderer checkout.
+WORKDIR /build/game
 COPY --from=bevy_ratatui /Cargo.toml /PersonalProjects/bevy_ratatui/
 COPY --from=bevy_ratatui /src/ /PersonalProjects/bevy_ratatui/src/
-COPY --from=ratatui-alacritty /Cargo.toml /PersonalProjects/ratatui-alacritty/
-COPY --from=ratatui-alacritty /alacritty/ /PersonalProjects/ratatui-alacritty/alacritty/
-COPY --from=ratatui-alacritty /alacritty_terminal/ /PersonalProjects/ratatui-alacritty/alacritty_terminal/
-COPY i-cast-fireball/Cargo.toml i-cast-fireball/Cargo.lock ./
-COPY i-cast-fireball/src/ src/
+COPY --from=ratatui-alacritty-next /Cargo.toml /PersonalProjects/ratatui-alacritty-next/
+COPY --from=ratatui-alacritty-next /src/ /PersonalProjects/ratatui-alacritty-next/src/
+COPY Cargo.toml Cargo.lock ./
+COPY src/ src/
 RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
     --mount=type=cache,target=/usr/local/cargo/git,sharing=locked \
-    --mount=type=cache,target=/build/game/i-cast-fireball/target,sharing=locked \
+    --mount=type=cache,target=/build/game/target,sharing=locked \
     cargo build --release --locked --bin i-cast-fireball \
     && install -m755 target/release/i-cast-fireball /usr/local/bin/i-cast-fireball
 

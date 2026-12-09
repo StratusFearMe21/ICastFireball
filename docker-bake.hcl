@@ -25,7 +25,7 @@ target "_linux" {
   dockerfile = "Dockerfile"
   contexts = {
     bevy_ratatui = "../../PersonalProjects/bevy_ratatui"
-    ratatui-alacritty = "../../PersonalProjects/ratatui-alacritty"
+    ratatui-alacritty-next = "../../PersonalProjects/ratatui-alacritty-next"
   }
 }
 

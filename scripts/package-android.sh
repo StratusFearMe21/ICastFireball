@@ -18,14 +18,11 @@ done
 mkdir -p dist
 stage=$(mktemp -d "$(pwd)/dist/.android.XXXXXX")
 trap 'rm -rf "$stage"' EXIT
-(
-    cd i-cast-fireball
-    cargo ndk --platform 26 --output-dir "$stage/lib" \
-        "$@" build --locked --lib --profile "$profile"
-)
+cargo ndk --platform 26 --output-dir "$stage/lib" \
+    "$@" build --locked --lib --profile "$profile"
 
 "$build_tools/aapt2" link -o "$stage/unsigned.apk" -I "$platform" \
-    --manifest i-cast-fireball/android/AndroidManifest.xml \
+    --manifest android/AndroidManifest.xml \
     --min-sdk-version 26 --target-sdk-version 36 -A assets
 (cd "$stage" && zip -q -0 -r unsigned.apk lib)
 "$build_tools/zipalign" -P 16 -f 4 "$stage/unsigned.apk" "$stage/aligned.apk"

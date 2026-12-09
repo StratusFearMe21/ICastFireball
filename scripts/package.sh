@@ -16,8 +16,8 @@ mkdir "$bundle"
 
 if [ "$platform" = windows ]; then
     target=x86_64-pc-windows-gnu
-    target_dir=${CARGO_TARGET_DIR:-i-cast-fireball/target}
-    cargo build --release --locked --bin i-cast-fireball --manifest-path i-cast-fireball/Cargo.toml \
+    target_dir=${CARGO_TARGET_DIR:-target}
+    cargo build --release --locked --bin i-cast-fireball \
         --target "$target" --target-dir "$target_dir"
     cp "$target_dir/$target/release/i-cast-fireball.exe" "$bundle/"
     cp -R assets "$bundle/"
@@ -29,7 +29,7 @@ if [ "$platform" = windows ]; then
 else
     docker buildx bake \
         --allow=fs.read=../../PersonalProjects/bevy_ratatui \
-        --allow=fs.read=../../PersonalProjects/ratatui-alacritty \
+        --allow=fs.read=../../PersonalProjects/ratatui-alacritty-next \
         --set "linux-appimage.output=type=local,dest=$bundle" linux-appimage
 fi
 

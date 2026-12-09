@@ -1,5 +1,5 @@
 build-web:
-    cd i-cast-fireball && trunk build --release --locked --public-url /theog/ --dist ../dist/web
+    trunk build --release --locked --public-url /theog/ --dist dist/web
 
 # Import the web image on the given K3s nodes and deploy it in the current context.
 [positional-arguments]
