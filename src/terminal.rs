@@ -4,7 +4,7 @@ mod fonts;
 mod menus;
 mod world;
 
-use crate::art::{Art, PictureHandles};
+use crate::art::Art;
 use avian3d::prelude::{Position, SpatialQuery};
 use bevy::{ecs::system::SystemParam, image::TextureFormatPixelInfo, prelude::*};
 use bevy_ratatui::{
@@ -12,6 +12,7 @@ use bevy_ratatui::{
     windowed::{WindowedSettings, WindowedSystems},
 };
 use fearless_simd::{Level, dispatch, prelude::*};
+pub(super) use fonts::TerminalFonts;
 use ratatui::{
     buffer::{Buffer, Cell},
     layout::Rect,
@@ -95,8 +96,7 @@ pub struct TerminalPlugin;
 impl Plugin for TerminalPlugin {
     fn build(&self, app: &mut App) {
         fonts::install(app);
-        app.init_resource::<PictureHandles>()
-            .init_resource::<RenderSettings>()
+        app.init_resource::<RenderSettings>()
             .add_systems(PreUpdate, fit_font.before(WindowedSystems))
             .add_systems(PostUpdate, draw);
     }

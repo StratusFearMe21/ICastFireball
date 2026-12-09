@@ -27,6 +27,7 @@
         #intro { width: 100%; max-width: 38rem; margin: 0; }
         #intro img { display: block; width: min(16rem, 43vh, 100%); height: auto; margin: 0 auto .75rem; }
         #intro figcaption { text-wrap: balance; }
+        #wasm-progress { width: min(16rem, 100%); accent-color: #fff; }
         #play { padding: .7em 1.3em; background: #000; color: #fff; border: 1px solid; font: 1rem monospace; cursor: pointer; }
 
         @media (prefers-reduced-motion: no-preference) {
@@ -48,20 +49,71 @@
             <img src="muffin-emu.webp" width="512" height="430" alt="MuffinEmu logo with a blueberry muffin">
             <figcaption id="launch-hint">Press Esc at any time to access emulator menu and tutorial</figcaption>
         </figure>
+        <progress id="wasm-progress" aria-label="Downloading the game"></progress>
         <button id="play" aria-describedby="launch-hint" disabled>Loading…</button>
     </div>
     <script>
         const launch = document.querySelector("#launch");
         const intro = document.querySelector("#intro");
         const play = document.querySelector("#play");
+        const progress = document.querySelector("#wasm-progress");
         const terminal = document.querySelector("#terminal");
         const touchInput = window.matchMedia("(pointer: coarse)");
+
+        async function getWasmSize(wasmUrl) {
+            const url = new URL(wasmUrl, document.baseURI);
+            // Give the probe its own URL so it bypasses the browser's full-response preload.
+            url.searchParams.set("size", "");
+            // The browser requests identity encoding for ranges.
+            const response = await fetch(url, { headers: { Range: "bytes=0-0" }, cache: "no-store" });
+            const range = response.headers.get("Content-Range");
+            const encoding = response.headers.get("Content-Encoding")?.toLowerCase() || "identity";
+            await response.body?.cancel();
+            if (response.status !== 206 || encoding !== "identity") return;
+
+            const size = Number(range?.match(/^bytes 0-0\/(\d+)$/i)?.[1]);
+            if (Number.isSafeInteger(size) && size > 0) return size;
+        }
+
+        async function loadWasm(bindings, url) {
+            let downloaded = 0;
+            getWasmSize(url).then(size => {
+                if (size === undefined || progress.hidden) return;
+
+                progress.max = size;
+                progress.value = downloaded;
+            }).catch(() => {});
+
+            try {
+                const response = await fetch(url);
+                if (!response.ok) throw new Error(`WASM download failed with HTTP ${response.status}`);
+
+                const body = response.body.pipeThrough(new TransformStream({
+                    transform(chunk, controller) {
+                        downloaded += chunk.byteLength;
+                        if (progress.hasAttribute("value")) progress.value = downloaded;
+                        controller.enqueue(chunk);
+                    },
+                }));
+                const contentType = response.headers.get("Content-Type") || "application/octet-stream";
+                const wasmResponse = new Response(body, { headers: { "Content-Type": contentType } });
+                const wasm = await bindings.default({ module_or_path: wasmResponse });
+                window.wasmBindings = bindings;
+                window.dispatchEvent(new CustomEvent("TrunkApplicationStarted", { detail: { wasm } }));
+            } catch (error) {
+                progress.hidden = true;
+                play.textContent = "Could not load the game";
+                throw error;
+            }
+        }
+
         if (touchInput.matches) {
             document.querySelector("#launch-hint").textContent = "Tap Pause to open the menu and tutorial";
         }
         const revealIntro = () => { intro.style.animationPlayState = "running"; };
         intro.querySelector("img").decode().then(revealIntro, revealIntro);
         window.addEventListener("TrunkApplicationStarted", () => {
+            progress.hidden = true;
             play.textContent = "Play I Cast Fireball";
             play.disabled = false;
             play.focus();

@@ -1,7 +1,7 @@
-use bevy::{ecs::system::SystemParam, prelude::*};
+use bevy::{asset::UntypedHandle, ecs::system::SystemParam, prelude::*};
+use bevy_asset_loader::prelude::AssetCollection;
 
-// Keep filenames and their indices together so the full set can load during the title screen.
-// A newly visible animation frame then uses the same handle on desktop and on the web.
+// Keep filenames and their indices together so the loading state and renderer share one list.
 macro_rules! pictures {
     ($($name:ident => $path:literal),+ $(,)?) => {
         #[derive(Clone, Copy)]
@@ -68,29 +68,29 @@ pictures! {
 #[derive(Resource)]
 pub struct PictureHandles(Vec<Handle<Image>>);
 
-impl FromWorld for PictureHandles {
-    fn from_world(world: &mut World) -> Self {
+impl AssetCollection for PictureHandles {
+    fn create(world: &mut World) -> Self {
         let server = world.resource::<AssetServer>();
         Self(PATHS.iter().map(|&path| server.load(path)).collect())
+    }
+
+    fn load(world: &mut World) -> Vec<UntypedHandle> {
+        Self::create(world)
+            .0
+            .into_iter()
+            .map(Handle::untyped)
+            .collect()
     }
 }
 
 #[derive(SystemParam)]
 pub struct Art<'w> {
-    handles: Res<'w, PictureHandles>,
+    handles: Option<Res<'w, PictureHandles>>,
     images: Res<'w, Assets<Image>>,
 }
 
 impl Art<'_> {
     pub fn get(&self, picture: Picture) -> Option<&Image> {
-        self.images.get(&self.handles.0[picture as usize])
-    }
-
-    #[cfg(test)]
-    pub(crate) fn all_loaded(&self) -> bool {
-        self.handles
-            .0
-            .iter()
-            .all(|handle| self.images.get(handle).is_some())
+        self.images.get(&self.handles.as_ref()?.0[picture as usize])
     }
 }

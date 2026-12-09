@@ -17,6 +17,7 @@ use bevy::{
     prelude::*,
     winit::WinitSettings,
 };
+use bevy_asset_loader::prelude::*;
 use bevy_ratatui::RatatuiPlugins;
 
 #[cfg(target_os = "android")]
@@ -61,7 +62,22 @@ pub fn run() {
         terminal::TerminalPlugin,
         touch::TouchPlugin,
     ));
+    load_game_assets(&mut app);
     app.run();
+}
+
+fn load_game_assets(app: &mut App) {
+    use scene::Scene;
+
+    app.insert_state(Scene::LoadingAssets).add_loading_state(
+        LoadingState::new(Scene::LoadingAssets)
+            .continue_to_state(Scene::Title)
+            .on_failure_continue_to_state(Scene::AssetLoadFailed)
+            .load_collection::<art::PictureHandles>()
+            .load_collection::<audio::SoundAssets>()
+            .load_collection::<terminal::TerminalFonts>()
+            .load_collection::<gui::MuffinHandle>(),
+    );
 }
 
 fn logical_window_size(window: &Window) -> Vec2 {

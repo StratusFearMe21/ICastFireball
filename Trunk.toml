@@ -3,6 +3,12 @@ dist = "dist/site"
 
 [build]
 dist = "dist/site"
+pattern_script = """
+<script type="module">
+    import * as bindings from "{base}{js}";
+    await loadWasm(bindings, "{base}{wasm}");
+</script>
+"""
 
 [watch]
 ignore = ["dist"]

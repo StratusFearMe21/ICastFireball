@@ -16,6 +16,8 @@ const CREDITS_DURATION: f32 = 5.0;
 
 #[derive(States, Default, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Scene {
+    LoadingAssets,
+    AssetLoadFailed,
     #[default]
     Title,
     Intro,
@@ -227,6 +229,9 @@ fn menu_input(
                 && !event.repeat)
     });
     let touch = std::mem::take(&mut *touch);
+    if matches!(state.get(), Scene::LoadingAssets | Scene::AssetLoadFailed) {
+        return;
+    }
     let escape = escape || touch.pause;
     let tutorial = keys.just_pressed(KeyCode::KeyT);
     let pause = escape;

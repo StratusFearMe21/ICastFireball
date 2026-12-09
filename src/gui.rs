@@ -15,7 +15,8 @@ use bevy_ratatui::windowed::{
     WindowedSystems,
 };
 use egui_glow::Painter;
-use muffin::{MuffinHandle, MuffinLoader, MuffinModel, MuffinPreview};
+pub(super) use muffin::MuffinHandle;
+use muffin::{MuffinLoader, MuffinModel, MuffinPreview};
 
 use crate::{
     scene::{Overlay, Scene, SpeedrunTimer},
@@ -27,14 +28,12 @@ pub(super) struct TerminalEguiPlugin;
 
 impl Plugin for TerminalEguiPlugin {
     fn build(&self, app: &mut App) {
+        register_assets(app);
         app.insert_resource(EguiGlobalSettings {
             auto_create_primary_context: false,
             ..default()
         })
         .add_plugins(EguiPlugin::default())
-        .init_asset::<MuffinModel>()
-        .init_asset_loader::<MuffinLoader>()
-        .init_resource::<MuffinHandle>()
         .init_schedule(EguiPrimaryContextPass)
         .add_systems(
             EguiPrimaryContextPass,
@@ -55,6 +54,11 @@ impl Plugin for TerminalEguiPlugin {
         .add_observer(close_graphics)
         .add_systems(Last, paint.in_set(WindowedRenderSystems::Overlay));
     }
+}
+
+pub(super) fn register_assets(app: &mut App) {
+    app.init_asset::<MuffinModel>()
+        .init_asset_loader::<MuffinLoader>();
 }
 
 fn pause_menu(
@@ -109,7 +113,7 @@ fn pause_menu(
             ui.set_max_height((available_height - 16.0).max(1.0));
             egui::ScrollArea::vertical().show(ui, |ui| {
                 ui.vertical_centered(|ui| {
-                    preview.show(ui, models.get(&muffin.0), preview_size, opening);
+                    preview.show(ui, models.get(&muffin.model), preview_size, opening);
                     ui.add_space(12.0);
                     egui::Frame::popup(ui.style())
                         .inner_margin(20)

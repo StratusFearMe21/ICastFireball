@@ -103,36 +103,79 @@ pub(super) fn signature(frame: &Buffer) -> u64 {
     hash
 }
 
-fn loaded_render_app() -> App {
-    use bevy::image::{CompressedImageFormats, ImageLoader};
+fn render_app_loading_assets(mut app: App) -> App {
+    use bevy::{
+        audio::AudioLoader,
+        image::{CompressedImageFormats, ImageLoader},
+        time::TimeUpdateStrategy,
+    };
+
+    app.init_asset::<Image>()
+        .register_asset_loader(ImageLoader::new(CompressedImageFormats::empty()))
+        .init_asset::<AudioSource>()
+        .init_asset_loader::<AudioLoader>()
+        .insert_resource(TimeUpdateStrategy::FixedTimesteps(0));
+    fonts::install(&mut app);
+    crate::gui::register_assets(&mut app);
+    crate::load_game_assets(&mut app);
+    app.finish();
+    app.cleanup();
+    app
+}
+
+fn wait_for_title(app: &mut App) {
     use bevy::time::TimeUpdateStrategy;
     use std::time::{Duration, Instant};
 
-    let mut app = crate::tests::game_app();
-    app.init_asset::<Image>()
-        .register_asset_loader(ImageLoader::new(CompressedImageFormats::empty()))
-        .init_resource::<PictureHandles>()
-        .insert_resource(TimeUpdateStrategy::FixedTimesteps(0));
-    app.finish();
-    app.cleanup();
     let start = Instant::now();
-    loop {
-        app.update();
-        let ready = app
-            .world_mut()
-            .run_system_once(|art: Art| art.all_loaded())
-            .unwrap();
-        if ready {
-            break;
-        }
+    while *app.world().resource::<State<Scene>>().get() != Scene::Title {
+        assert_eq!(
+            *app.world().resource::<State<Scene>>().get(),
+            Scene::LoadingAssets,
+            "game assets failed to load"
+        );
         assert!(
             start.elapsed() < Duration::from_secs(10),
-            "timed out loading artwork"
+            "timed out loading game assets"
         );
-        std::thread::sleep(Duration::from_millis(5));
+        app.update();
+        std::thread::sleep(Duration::from_millis(1));
     }
     app.insert_resource(TimeUpdateStrategy::FixedTimesteps(1));
+}
+
+fn loaded_render_app() -> App {
+    let mut app = render_app_loading_assets(crate::tests::game_app());
+    wait_for_title(&mut app);
     app
+}
+
+#[test]
+fn intro_starts_with_its_soundtrack_and_artwork_loaded() {
+    let mut app = crate::tests::game_app();
+    app.add_plugins(crate::audio::SoundPlugin);
+    let mut app = render_app_loading_assets(app);
+    crate::tests::enter(&mut app);
+    assert_eq!(
+        *app.world().resource::<State<Scene>>().get(),
+        Scene::LoadingAssets
+    );
+    wait_for_title(&mut app);
+    crate::tests::enter(&mut app);
+    let world = app.world_mut();
+    assert_eq!(*world.resource::<State<Scene>>().get(), Scene::Intro);
+    let track = world.query::<&AudioPlayer>().single(world).unwrap();
+    assert!(
+        world
+            .resource::<Assets<AudioSource>>()
+            .get(&track.0)
+            .is_some()
+    );
+    assert!(
+        world
+            .run_system_once(|art: Art| art.get(crate::art::Picture::Intro1).is_some())
+            .unwrap()
+    );
 }
 
 pub(super) fn render_app() -> App {

@@ -2,6 +2,7 @@ use bevy::{
     asset::{AssetLoader, LoadContext, io::Reader},
     prelude::*,
 };
+use bevy_asset_loader::prelude::{AssetCollection, AssetCollectionApp};
 use bevy_egui::{EguiContext, EguiPreUpdateSet, PrimaryEguiContext, egui};
 use bevy_ratatui::windowed::{WindowedSettings, WindowedSystems, fontdb};
 use std::sync::Arc;
@@ -36,9 +37,11 @@ impl AssetLoader for TerminalFontLoader {
     }
 }
 
-#[derive(Resource)]
-struct TerminalFonts {
+#[derive(AssetCollection, Resource)]
+pub(crate) struct TerminalFonts {
+    #[asset(path = "fonts/FireballMono-Regular.ttf")]
     primary: Handle<TerminalFont>,
+    #[asset(path = "fonts/FireballSymbols-Regular.otf")]
     fallback: Handle<TerminalFont>,
 }
 
@@ -46,15 +49,8 @@ pub(super) fn install(app: &mut App) {
     app.init_asset::<TerminalFont>()
         .init_asset_loader::<TerminalFontLoader>()
         .init_resource::<WindowedSettings>()
-        .add_systems(
-            Startup,
-            |mut commands: Commands, server: Res<AssetServer>| {
-                commands.insert_resource(TerminalFonts {
-                    primary: server.load("fonts/FireballMono-Regular.ttf"),
-                    fallback: server.load("fonts/FireballSymbols-Regular.otf"),
-                });
-            },
-        )
+        // Request these early so the terminal can show the loading screen.
+        .init_collection::<TerminalFonts>()
         .add_systems(
             PreUpdate,
             apply_fonts

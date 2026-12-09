@@ -8,6 +8,7 @@ use bevy::{
     math::curve::BackOutCurve,
     prelude::*,
 };
+use bevy_asset_loader::prelude::AssetCollection;
 use bevy_egui::egui;
 use title::{PreviewTitle, TITLE};
 
@@ -19,13 +20,10 @@ const SECONDS_TO_APEX: f64 = 0.15;
 const REBOUND_SECONDS: f64 = 0.16;
 const MAX_BOUNCE_HEIGHT: f64 = 1.2;
 
-#[derive(Resource)]
-pub(super) struct MuffinHandle(pub Handle<MuffinModel>);
-
-impl FromWorld for MuffinHandle {
-    fn from_world(world: &mut World) -> Self {
-        Self(world.resource::<AssetServer>().load("muffin.glb"))
-    }
+#[derive(AssetCollection, Resource)]
+pub(crate) struct MuffinHandle {
+    #[asset(path = "muffin.glb")]
+    pub(super) model: Handle<MuffinModel>,
 }
 
 #[derive(Asset, TypePath)]

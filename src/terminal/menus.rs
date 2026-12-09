@@ -17,6 +17,11 @@ pub(super) fn draw(
     touch: bool,
 ) {
     match scene {
+        Scene::LoadingAssets => text_at(buf, 69, 19, "Loading game assets..."),
+        Scene::AssetLoadFailed => {
+            text_at(buf, 68, 18, "Could not load game assets");
+            text_at(buf, 67, 20, "Restart the game to retry");
+        }
         Scene::Title => {
             text_at(buf, 0, 0, include_str!("title.txt"));
             text_at(buf, 72, 35, "A game by Arthur Grover");

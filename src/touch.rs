@@ -162,6 +162,9 @@ fn draw_controls(
     mut menu: ResMut<TouchMenu>,
     floor_load: Res<crate::level::FloorLoad>,
 ) -> Result {
+    if matches!(scene.get(), Scene::LoadingAssets | Scene::AssetLoadFailed) {
+        return Ok(());
+    }
     let ctx = contexts.ctx_mut()?;
     let layout = Layout::new(crate::logical_window_size(&window));
     let zoom = ctx.zoom_factor();
