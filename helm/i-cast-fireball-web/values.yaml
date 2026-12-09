@@ -1,7 +1,7 @@
 # Container image reference, including a tag or digest.
 image: "docker.io/library/i-cast-fireball-web:latest"
 # An imageDigest pins the image to a SHA-256 manifest digest.
-imageDigest: "sha256:c0db385956d41f57393aa3319c3f23c4c18a6c7052f25e6b572d54ca70b73c5b"
+imageDigest: "sha256:e33770179deb38d8cb135847187903c014cfac8fd58c5f9e7ec8d8ac042ca2a9"
 # Use the image already loaded on the node when available.
 imagePullPolicy: IfNotPresent
 imagePullSecrets: []

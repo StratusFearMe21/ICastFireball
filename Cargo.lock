@@ -549,6 +549,7 @@ dependencies = [
  "bevy_reflect",
  "bevy_state",
  "bevy_utils",
+ "iyes_progress",
  "path-slash",
 ]
 
@@ -1053,7 +1054,7 @@ checksum = "1974de4b140f102fded747229ff4a61921acec07f02f0d1dcdadfe9ce177d0ff"
 [[package]]
 name = "bevy_ratatui"
 version = "0.13.0"
-source = "git+https://github.com/StratusFearMe21/bevy_ratatui?branch=i-cast-fireball#7366bd3b9e654527dacd9e89af5d005cb4d519ba"
+source = "git+https://github.com/StratusFearMe21/bevy_ratatui?branch=i-cast-fireball#0c52346316a1a360c0ddc33af588d01fbe843ade"
 dependencies = [
  "bevy",
  "fontdb",
@@ -2999,6 +3000,7 @@ dependencies = [
  "fearless_simd 1.3.0",
  "getrandom 0.4.4",
  "gltf",
+ "iyes_progress",
  "ratatui",
  "roxmltree",
  "svgtypes",
@@ -3117,6 +3119,20 @@ name = "itoa"
 version = "1.0.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
+
+[[package]]
+name = "iyes_progress"
+version = "0.17.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bbf754ab5c0ffc9bc6802ceff90dc5a2f96a83d2ff54af7968543113effc4d69"
+dependencies = [
+ "bevy_app",
+ "bevy_ecs",
+ "bevy_platform",
+ "bevy_state",
+ "derive_more",
+ "parking_lot",
+]
 
 [[package]]
 name = "jni"

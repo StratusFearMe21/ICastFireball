@@ -11,6 +11,7 @@ COPY --from=ratatui-alacritty-next /Cargo.toml /PersonalProjects/ratatui-alacrit
 COPY --from=ratatui-alacritty-next /src/ /PersonalProjects/ratatui-alacritty-next/src/
 COPY Cargo.toml Cargo.lock ./
 COPY src/ src/
+COPY assets/fonts/FireballMono-Regular.ttf assets/fonts/
 RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
     --mount=type=cache,target=/usr/local/cargo/git,sharing=locked \
     --mount=type=cache,target=/build/game/target,sharing=locked \

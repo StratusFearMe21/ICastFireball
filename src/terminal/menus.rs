@@ -1,7 +1,12 @@
 use bevy::prelude::*;
-use ratatui::{buffer::Buffer, style::Color};
+use iyes_progress::Progress;
+use ratatui::{
+    buffer::Buffer,
+    layout::Rect,
+    style::{Color, Style},
+};
 
-use super::{Art, Glyphs, SCREEN, overlay, text_at};
+use super::{Art, Glyphs, SCREEN, WHITE, overlay, text_at};
 use crate::{
     art::Picture,
     scene::{CREDITS_START, Floor, Scene},
@@ -17,7 +22,6 @@ pub(super) fn draw(
     touch: bool,
 ) {
     match scene {
-        Scene::LoadingAssets => text_at(buf, 69, 19, "Loading game assets..."),
         Scene::AssetLoadFailed => {
             text_at(buf, 68, 18, "Could not load game assets");
             text_at(buf, 67, 20, "Restart the game to retry");
@@ -56,7 +60,24 @@ pub(super) fn draw(
             }
         }
         Scene::Finale => finale(buf, art, elapsed, glyphs),
-        Scene::LoadingFloor | Scene::Playing => {}
+        Scene::LoadingAssets | Scene::LoadingFloor | Scene::Playing => {}
+    }
+}
+
+pub(super) fn asset_loading(buf: &mut Buffer, progress: Progress) {
+    const BAR_WIDTH: u16 = 48;
+    // The loader adds one unit for finalizing the state after all assets are ready.
+    let total = progress.total.saturating_sub(1);
+    let loaded = progress.done.min(total);
+    let bar = Rect::new((SCREEN.width - BAR_WIDTH) / 2, 19, BAR_WIDTH, 1);
+
+    text_at(buf, 69, 17, "Loading game assets...");
+    buf.set_style(bar, Style::new().bg(Color::Rgb(52, 52, 52)));
+    if total > 0 {
+        let width = (u64::from(bar.width) * u64::from(loaded) / u64::from(total)) as u16;
+        buf.set_style(Rect { width, ..bar }, Style::new().bg(WHITE));
+        let label = format!("{loaded} / {total} assets loaded");
+        text_at(buf, (SCREEN.width - label.len() as u16) / 2, 21, &label);
     }
 }
 

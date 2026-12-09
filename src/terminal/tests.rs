@@ -1,7 +1,32 @@
 use super::*;
 use bevy::ecs::system::RunSystemOnce;
+use iyes_progress::Progress;
 
 mod replay;
+
+#[test]
+fn startup_bar_counts_only_assets() {
+    for (done, total, expected_fill, expected_label) in [
+        (0, 1, 0, ""),
+        (24, 49, 24, "24 / 48 assets loaded"),
+        (49, 49, 48, "48 / 48 assets loaded"),
+    ] {
+        let mut screen = Buffer::empty(SCREEN);
+        menus::asset_loading(&mut screen, Progress { done, total });
+
+        let mut rows = screen.content.chunks_exact(usize::from(SCREEN.width));
+        let bar = rows.nth(19).unwrap();
+        let filled = bar.iter().filter(|cell| cell.bg == WHITE).count();
+        assert_eq!(filled, expected_fill);
+        assert_eq!(
+            bar.iter().filter(|cell| cell.bg != Color::Reset).count(),
+            48
+        );
+
+        let label: String = rows.nth(1).unwrap().iter().map(Cell::symbol).collect();
+        assert_eq!(label.trim(), expected_label);
+    }
+}
 
 #[test]
 fn overlay_keeps_clipped_cell_pairs_and_skips_nonopaque_pixels() {

@@ -13,6 +13,7 @@ use bevy_ratatui::{
 };
 use fearless_simd::{Level, dispatch, prelude::*};
 pub(super) use fonts::TerminalFonts;
+use iyes_progress::ProgressTracker;
 use ratatui::{
     buffer::{Buffer, Cell},
     layout::Rect,
@@ -297,6 +298,7 @@ fn draw(
     elapsed: Res<SceneClock>,
     settings: Res<RenderSettings>,
     touch: Res<TouchMode>,
+    asset_progress: Option<Res<ProgressTracker<Scene>>>,
     floor_load: Res<FloorLoad>,
 ) -> Result {
     render(
@@ -309,8 +311,18 @@ fn draw(
         &settings,
         touch.0,
     );
-    if *state.get() == Scene::LoadingFloor {
-        menus::floor_loading(&mut renderer.screen, *floor, floor_load.error(), touch.0);
+    match state.get() {
+        Scene::LoadingAssets => {
+            let progress = asset_progress
+                .as_deref()
+                .map(ProgressTracker::get_global_progress)
+                .unwrap_or_default();
+            menus::asset_loading(&mut renderer.screen, progress);
+        }
+        Scene::LoadingFloor => {
+            menus::floor_loading(&mut renderer.screen, *floor, floor_load.error(), touch.0);
+        }
+        _ => {}
     }
     terminal.draw(|frame| present(&renderer.screen, frame.buffer_mut()))?;
     Ok(())

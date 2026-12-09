@@ -49,7 +49,6 @@ pub(super) fn install(app: &mut App) {
     app.init_asset::<TerminalFont>()
         .init_asset_loader::<TerminalFontLoader>()
         .init_resource::<WindowedSettings>()
-        // Request these early so the terminal can show the loading screen.
         .init_collection::<TerminalFonts>()
         .add_systems(
             PreUpdate,
@@ -67,6 +66,13 @@ pub(super) fn install(app: &mut App) {
                         .or_else(any_match_filter::<Added<PrimaryEguiContext>>),
                 ),
         );
+
+    // The windowed renderer needs a font before it can draw the first loading frame.
+    let mut settings = app.world_mut().resource_mut::<WindowedSettings>();
+    settings
+        .fonts
+        .load_font_data(include_bytes!("../../assets/fonts/FireballMono-Regular.ttf").to_vec());
+    settings.fonts.set_monospace_family(FAMILY);
 }
 
 fn apply_fonts(
