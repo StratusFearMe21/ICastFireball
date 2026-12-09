@@ -1023,7 +1023,7 @@ checksum = "1974de4b140f102fded747229ff4a61921acec07f02f0d1dcdadfe9ce177d0ff"
 [[package]]
 name = "bevy_ratatui"
 version = "0.13.0"
-source = "git+https://github.com/StratusFearMe21/bevy_ratatui?branch=i-cast-fireball#e5943979e5aaa4eadbed012f1afc79a7dcad47b3"
+source = "git+https://github.com/StratusFearMe21/bevy_ratatui?branch=i-cast-fireball#7366bd3b9e654527dacd9e89af5d005cb4d519ba"
 dependencies = [
  "bevy",
  "fontdb",
@@ -4649,7 +4649,7 @@ dependencies = [
 [[package]]
 name = "ratatui-alacritty-next"
 version = "0.1.0"
-source = "git+https://github.com/StratusFearMe21/ratatui-alacritty#a9b2ecac014a07a3b6620a3f4525a0bfa3023a91"
+source = "git+https://github.com/StratusFearMe21/ratatui-alacritty#9fb63f46e4083e27dfe2cafdac7d7fb79ff2a8d7"
 dependencies = [
  "bytemuck",
  "fontdb",
